@@ -120,7 +120,13 @@ bool page(View& text, const Options& opts) {
 }
 }
 
+#ifdef SUBNANO_TEST_MACHO_ROUTE
+int ultra_macho_test_route(int argc, char** argv);
+#endif
 int main(int argc, char** argv) try {
+#ifdef SUBNANO_TEST_MACHO_ROUTE
+    if (const int routed = ultra_macho_test_route(argc, argv); routed >= 0) return routed;
+#endif
     const auto command = std::filesystem::path(argv[0]).stem().string();
     if (argc >= 2 && (View(argv[1]) == "--help" || View(argv[1]) == "-h" ||
         ((View(argv[1]) == "decompile" || View(argv[1]) == "inspect") && argc == 3 && View(argv[2]) == "--help"))) {

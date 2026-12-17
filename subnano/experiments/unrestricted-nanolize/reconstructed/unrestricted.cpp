@@ -786,7 +786,13 @@ std::string pe_verified_export(snapshot::VerifiedBytes&& verified, uint64_t offs
 #include <string>
 #include <vector>
 
+#ifdef SUBNANO_TEST_MACHO_ROUTE
+int ultra_macho_test_route(int argc, char** argv);
+#endif
 int main(int argc, char** argv) {
+#ifdef SUBNANO_TEST_MACHO_ROUTE
+    if (const int routed = ultra_macho_test_route(argc, argv); routed >= 0) return routed;
+#endif
     if (argc < 4 || std::strcmp(argv[1], "decompile") != 0) {
         if (argc >= 2 && (std::strcmp(argv[1], "--help") == 0 || std::strcmp(argv[1], "-h") == 0)) {
             std::printf("Usage: subnano-unrestricted decompile <PE> <FUNCTION> [--text] [options]\n");

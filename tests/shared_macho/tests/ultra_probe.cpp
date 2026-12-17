@@ -160,9 +160,9 @@ int pinned_read(int argc,Char** argv) {
 }
 
 #ifdef _WIN32
-int wmain(int argc,wchar_t** argv) {
+static int probe_main(int argc,wchar_t** argv) {
 #else
-int main(int argc,char** argv) {
+static int probe_main(int argc,char** argv) {
 #endif
     if (argc>1) {
         const auto command=std::filesystem::path(argv[1]);
@@ -205,4 +205,21 @@ int main(int argc,char** argv) {
             return pinned_read(argc,argv);
     }
     return 2;
+}
+
+int ultra_macho_test_route(int argc, char** argv) {
+    if (argc < 2) return -1;
+    const std::string_view command(argv[1]);
+    if (command != "macho-slice-bytes" && command != "macho-slice-select" &&
+        command != "fixture-macho-capture" && command != "fixture-macho-descriptor") return -1;
+    std::cerr << "Ultra route: shared verified Mach-O reader\n";
+#ifdef _WIN32
+    std::vector<std::wstring> wide;
+    std::vector<wchar_t*> pointers;
+    for (int i=0; i<argc; ++i) wide.push_back(std::filesystem::path(argv[i]).wstring());
+    for (auto& arg : wide) pointers.push_back(arg.data());
+    return probe_main(argc,pointers.data());
+#else
+    return probe_main(argc,argv);
+#endif
 }
