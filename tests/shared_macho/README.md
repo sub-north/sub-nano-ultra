@@ -1,0 +1,1 @@
+Test-only pinned source mirror from sub-north/sub-nano-cpp b08ddb1a6b410c1024376c2e488768003b9a8358 (Apache-2.0). Sources copied verbatim; ultra_probe.cpp removes unrelated PE routes and linkage. Distinct private runner, no default-build commands or mode claims.
