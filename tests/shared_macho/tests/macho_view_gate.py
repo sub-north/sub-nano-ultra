@@ -53,6 +53,11 @@ with tempfile.TemporaryDirectory() as tmp:
         objects.append((root/obj).read_bytes())
         dylibs.append((root/dylib).read_bytes())
     fat,extents=wrap(dylibs)
+    if os.environ.get('ULTRA_EMIT_MACHO_FIXTURES')=='1':
+        import gzip
+        for arch,pair in zip(('x86_64','arm64'),zip(objects,dylibs)):
+            for ext,data in zip(('o','dylib'),pair):
+                print('CI_MACHO_FIXTURE',arch+'.'+ext,digest(data),base64.b64encode(gzip.compress(data,mtime=0)).decode())
     (root/'demo-universal.dylib').write_bytes(fat)
     def admit(data):
         identity=digest(data)
