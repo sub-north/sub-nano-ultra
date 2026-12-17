@@ -9,7 +9,8 @@ import sys
 gate = Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory() as work:
     root = Path(work)
-    # Small AMD64 PE/Win64 ABI function with explicit INT3 end padding.\n    root.joinpath("base.s").write_text(".text\\n.globl sum\\nsum:\\n  mov %ecx,%eax\\n  add %edx,%eax\\n  ret\\n  int3\\n")
+    # Small AMD64 PE/Win64 ABI function with explicit INT3 end padding.
+    root.joinpath("base.s").write_text(".text\n.globl sum\nsum:\n  mov %ecx,%eax\n  add %edx,%eax\n  ret\n  int3\n")
     root.joinpath("base.def").write_text(
         "EXPORTS\nsum\nsum_alias=sum\nordinal_only=sum @7 NONAME\nforward=other.destination\n"
     )
