@@ -52,6 +52,14 @@ jobs:
       - run: python tests/proof.py stored-macho tests/ultra_macho_runner.py
         env:
           ULTRA_EMIT_MACHO_FIXTURES: ${{ runner.os == 'Linux' && '1' || '0' }}
+      - if: runner.os == 'Linux'
+        run: python tests/proof.py shifts-hybrid tests/shift_recompile.py subnano/bin/sub-nano-ultra
+      - if: runner.os == 'Linux'
+        run: python tests/proof.py shifts-unrestricted tests/shift_recompile.py subnano/bin/subnano-unrestricted
+      - if: runner.os == 'Windows'
+        run: python tests/proof.py shifts-hybrid tests/shift_recompile.py subnano/bin/sub-nano-ultra.exe
+      - if: runner.os == 'Windows'
+        run: python tests/proof.py shifts-unrestricted tests/shift_recompile.py subnano/bin/subnano-unrestricted.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:
