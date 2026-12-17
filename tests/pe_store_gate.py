@@ -9,12 +9,12 @@ import sys
 gate = Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory() as work:
     root = Path(work)
-    root.joinpath("base.c").write_text("unsigned sum(unsigned a, unsigned b){return a+b;}\n")
+    # Small AMD64 PE/Win64 ABI function with explicit INT3 end padding.\n    root.joinpath("base.s").write_text(".text\\n.globl sum\\nsum:\\n  mov %ecx,%eax\\n  add %edx,%eax\\n  ret\\n  int3\\n")
     root.joinpath("base.def").write_text(
         "EXPORTS\nsum\nsum_alias=sum\nordinal_only=sum @7 NONAME\nforward=other.destination\n"
     )
     for line in (
-        "gcc -O2 -fno-asynchronous-unwind-tables -c base.c",
+        "as --64 base.s -o base.o",
         "objcopy -R .comment -O pe-x86-64 base.o base.obj",
         "ld -mi386pep --dll --entry sum base.obj base.def -o base.dll",
     ):

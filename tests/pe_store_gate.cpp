@@ -38,7 +38,7 @@ int main(int argc,char** argv) {
 #endif
         if (subnano_rust_test_verified(same.data(),same.size(),name,out.data(),out.size()) <= 0 ||
             subnano_rust_test_verified(same.data(),same.size(),"missing_export",out.data(),out.size()) != -1 ||
-            subnano_rust_test_verified(same.data(),1,name,out.data(),out.size()) != -1) return 3;
+            subnano_rust_test_verified(same.data(),1,name,out.data(),out.size()) != -1) { std::cerr << "retained Rust snapshot acceptance or refusal failed\n"; return 3; }
         std::cerr << "Rust accepted retained bytes and rejected missing/truncated input\n";
 #endif
         std::cout << pe_verified_export(std::move(bytes),std::stoull(argv[3]),std::stoull(argv[4]));
