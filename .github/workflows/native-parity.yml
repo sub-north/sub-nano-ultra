@@ -47,6 +47,8 @@ jobs:
           ULTRA: subnano/bin/subnano-unrestricted
           ULTRA_STANDALONE: "1"
       - run: python tests/proof.py trusted-store tests/ultra_store_runner.py
+      - if: runner.os == 'Linux'
+        run: python tests/proof.py matched-modes tests/matched_modes.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
