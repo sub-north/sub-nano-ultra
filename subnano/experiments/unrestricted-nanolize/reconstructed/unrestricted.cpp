@@ -1,6 +1,7 @@
-// Unrestricted Nanolize reconstruction: one standalone implementation
-// consolidated from the Rust/C++ tree and Nanolize draft plan.
+// Standalone Ultra amalgamation; regenerate with build.py --only unrestricted.
 
+
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
@@ -34,15 +35,13 @@ struct Pe {
         bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
         if (bytes.size() < 0x40 || bytes[0] != 'M' || bytes[1] != 'Z') return false;
         size_t pe = u32(0x3c);
-        if (pe + 24 > bytes.size() || bytes[pe] != 'P' || bytes[pe + 1] != 'E') return false;
+        if (pe + 24 > bytes.size() || u32(pe) != 0x4550 || u16(pe + 4) != 0x8664) return false;
         size_t nsec = u16(pe + 6), opt_size = u16(pe + 20), opt = pe + 24;
-        if (opt + opt_size > bytes.size()) return false;
-        uint16_t magic = u16(opt);
-        bool plus = magic == 0x20b;
-        if (!plus && magic != 0x10b) return false;
-        image_base = plus ? u64(opt + 24) : u32(opt + 28);
-        size_t dd = opt + (plus ? 112 : 96);
-        uint32_t ndd = u32(opt + (plus ? 108 : 92));
+        if (opt_size < 120 || opt + opt_size + nsec * 40 > bytes.size()) return false;
+        if (u16(opt) != 0x20b) return false;
+        image_base = u64(opt + 24);
+        size_t dd = opt + 112;
+        uint32_t ndd = u32(opt + 108);
         if (ndd > 0 && dd + 8 <= bytes.size()) {
             export_dir_rva = u32(dd); export_size = u32(dd + 4);
             has_exports = export_dir_rva != 0 && export_size != 0;
@@ -70,7 +69,7 @@ struct Pe {
         if (!has_exports) return false;
         size_t dir; if (!rva_to_off(export_dir_rva, dir) || dir + 40 > bytes.size()) return false;
         uint32_t nnames = u32(dir + 24), funcs = u32(dir + 28), names = u32(dir + 32), ords = u32(dir + 36);
-        for (uint32_t i = 0; i < nnames; ++i) {
+        for (size_t i = 0; i < nnames; ++i) {
             size_t at, name_at; uint32_t name_rva, func_rva;
             if (!rva_to_off(names, at) || at + i * 4 + 4 > bytes.size()) return false;
             name_rva = u32(at + i * 4);
@@ -84,7 +83,10 @@ struct Pe {
                 if (!rva_to_off(funcs, fn_at) || !rva_to_off(ords, ord_at)) return false;
                 if (ord_at + i * 2 + 2 > bytes.size() || fn_at + (size_t)u16(ord_at + i * 2) * 4 + 4 > bytes.size()) return false;
                 ordinal = u16(ord_at + i * 2);
+                if (ordinal >= u32(dir + 20)) return false;
                 func_rva = u32(fn_at + (size_t)ordinal * 4);
+                if (!func_rva || (func_rva >= export_dir_rva && func_rva - export_dir_rva < export_size))
+                    return false; // forwarders name another library, not local code
                 result = func_rva;
                 return true;
             }
@@ -277,10 +279,14 @@ struct Decoder {
             ip += at - start; return true;
         }
         if (b == 0x85 || b == 0x89 || b == 0x8b || b == 0x2b || b == 0x03 ||
-            b == 0x33 || b == 0x3b) {
+            b == 0x33 || b == 0x3b || b == 0x01 || b == 0x29 || b == 0x31) {
             Operand rm; int reg;
             if (!decode_modrm(rex_r, rex_x, rex_b, width, rm, reg)) return fail();
             switch (b) {
+            case 0x01: case 0x29: case 0x31:
+                if (rm.kind != Operand::REG) return fail();
+                out.mnem = b == 0x01 ? M_ADD : b == 0x29 ? M_SUB : M_XOR;
+                out.op[0] = rm; out.op[1] = reg_operand(reg, width); break;
             case 0x85: out.mnem = M_TEST; out.op[0] = rm; out.op[1] = reg_operand(reg, width); break;
             case 0x89: out.mnem = M_MOV; out.op[0] = rm; out.op[1] = reg_operand(reg, width); break;
             case 0x8b: out.mnem = M_MOV; out.op[0] = reg_operand(reg, width); out.op[1] = rm; break;
@@ -436,21 +442,27 @@ bool compile_function(const char* name, const std::vector<uint8_t>& code, uint64
         insns.push_back(ins);
         if (insns.size() > 100000) return false;
     }
-    if (insns.empty()) return false;
+    // A partial decode is not a successful function.
+    if (insns.empty() || insns.back().mnem != M_RET) return false;
     std::vector<uint64_t> targets;
     for (const auto& ins : insns) {
         if (ins.mnem == M_JMP || (ins.mnem >= M_JE && ins.mnem <= M_JBE)) {
             targets.push_back(ins.op[0].imm);
         }
     }
+    for (auto target : targets) {
+        const auto it = std::lower_bound(insns.begin(), insns.end(), target,
+            [](const Instr& instruction, uint64_t address) { return instruction.ip < address; });
+        if (it == insns.end() || it->ip != target) return false;
+    }
+    std::sort(targets.begin(), targets.end());
     std::ostringstream out;
     out << "uint64_t " << name << "(uint64_t rcx, uint64_t rdx, uint64_t r8, uint64_t r9) {\n";
     out << "    uint64_t rax = 0, rbx = 0, rsi = 0, rdi = 0, rbp = 0, rsp = 0;\n";
     out << "    uint64_t r10 = 0, r11 = 0, r12 = 0, r13 = 0, r14 = 0, r15 = 0;\n";
     Flags flags;
     for (const auto& ins : insns) {
-        bool is_target = false;
-        for (uint64_t t : targets) if (t == ins.ip) { is_target = true; break; }
+        bool is_target = std::binary_search(targets.begin(), targets.end(), ins.ip);
         if (is_target) { out << "L_" << std::hex << ins.ip << std::dec << ":\n"; }
         auto op = [&](int i) { return ins.op[i]; };
         switch (ins.mnem) {
@@ -578,16 +590,16 @@ int subnano_cpp_decompile(const char* path, const char* function, char* out, std
 int main(int argc, char** argv) {
     if (argc < 4 || std::strcmp(argv[1], "decompile") != 0) {
         if (argc >= 2 && (std::strcmp(argv[1], "--help") == 0 || std::strcmp(argv[1], "-h") == 0)) {
-            std::printf("Usage: subnano-cpp decompile <PE> <FUNCTION> [--text] [options]\n");
+            std::printf("Usage: subnano-unrestricted decompile <PE> <FUNCTION> [--text] [options]\n");
             return 0;
         }
-        std::fprintf(stderr, "usage: subnano-cpp decompile <PE> <FUNCTION>\n");
+        std::fprintf(stderr, "usage: subnano-unrestricted decompile <PE> <FUNCTION>\n");
         return 1;
     }
     std::vector<char> buffer(1 << 20);
     int length = subnano_cpp_decompile(argv[2], argv[3], buffer.data(), buffer.size());
     if (length < 0) {
-        std::fprintf(stderr, "subnano-cpp: could not decompile %s\n", argv[3]);
+        std::fprintf(stderr, "subnano-unrestricted: could not decompile %s\n", argv[3]);
         return 1;
     }
     std::fwrite(buffer.data(), 1, size_t(length), stdout);

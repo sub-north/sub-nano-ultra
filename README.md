@@ -14,8 +14,15 @@ The Hybrid, Unrestricted, and Recursive workflows below were checked against the
 **Experimental branch: no external runtime fallback. Not a full Zword port.**
 The imported Zword archive at `040294e8375aab4d4be514089206d5dd5930eb51`
 contains 3,004 files, 551 Rust sources under src/ and 154 source-level Command
-variants (including conditional variants). The CLI implements part of one:
-`decompile` for named AMD64 PE exports, emitting C-like text. No full command
+variants (including conditional variants). The CLI partly implements two:
+`decompile` for named AMD64 PE exports, emitting C-like text with line offsets
+and whole-line byte budgets; `inspect` for read-only ZIP32 directory pages.
+The latter does not extract files or implement other container formats.
+Option handling, whole-line paging and ZIP listing adapt the Apache-2.0
+[Sub Nano C++ implementation](https://github.com/sub-north/sub-nano-cpp/tree/bcb9b8867a52c7860dbb3fbd4bf154f837631c0e).
+`--store`, `--no-pdb` and `--budget-ms` are accepted only for benchmark
+compatibility. There is no persistent index, PDB handling or enforced time
+budget. JSON decompilation and evidence output remain unavailable. No full command
 or execution-path parity is verified. The source pin is an imported archive,
 not proof that the historical benchmark binary was built from that revision.
 Run `python tests/inventory.py ARCHIVE.zip --out inventory.json` to check the pin.
@@ -87,7 +94,7 @@ Current selection (from `results/gate-ultra/result.json`, 0 original / 2 Rust /
   `rust` paths without prescribing an architecture.
 - From that tree and draft plan, the standalone reconstruction
   `subnano/experiments/unrestricted-nanolize/reconstructed/unrestricted.cpp`
-  consolidates the behaviour into one self-contained C++ implementation (no
+  combines the same C++ candidate and CLI into a standalone source (no
   selection table, no fallback dispatch).
 - Gate result (`results/gate-experiments/result.json`): **6/6 behaviour pass**
   with zero mismatches; `results/experiments-summary.json` records
@@ -177,9 +184,7 @@ docs/
 6. **Pipeline.** `pipeline.py` chains build → three-way evidence gate →
    select → hybrid build → four-way gate → automatic rollback on failure →
    optional Nanolize read-only scan → `summary.json`.
-7. **Experiments.** `unrestricted-nanolize` reconstructs a single standalone
-   `unrestricted.cpp` from the combined tree without architectural
-   constraints; `recursive.py` re-runs selection over the Ultra gate evidence
+7. **Experiments.** The standalone C++ mode combines the decoder and CLI; `recursive.py` re-runs selection over the Ultra gate evidence
    until a fixed point.
 
 ## Build and run
@@ -208,13 +213,16 @@ Linux native subset (Rust + C++, GNU binutils, GCC and Python):
 python3 subnano/build.py --branded
 python3 tests/test_selection.py
 python3 tests/test_native_cli.py
+python3 tests/archive.py subnano/bin/sub-nano-ultra
 ```
 
 `--only cpp-only --branded` builds a C++-only diagnostic instead of the hybrid.
 The generated PE test exercises arithmetic, malformed input and incomplete
 output, not equivalence to a donor. Recursive mode re-ranks the same measurements;
-a changed proposal must be rebuilt and measured before use. Unrestricted is
-still a separate historical implementation, not a general reconstruction engine.
+a changed proposal must be rebuilt and measured before use. The historical unrestricted source was the C++ decoder plus its CLI concatenated,
+not an independent language search. Rebuild this standalone translation unit
+with `python subnano/build.py --only unrestricted`; it shares the current C++
+decoder and cannot serve as independent verification.
 
 The pipeline builds the Rust baseline and static core, the C++ candidate, and
 the Ultra hybrid, then writes its gate evidence to `subnano/results/` (the

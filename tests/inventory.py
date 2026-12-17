@@ -25,13 +25,13 @@ with ZipFile(args.archive) as z:
     names = re.findall(r"^    ([A-Z][A-Za-z0-9_]+)\b", block, re.MULTILINE)
     if names.count("Decompile") != 1 or len(names) != len(set(names)):
         parser.error("command enum parsing needs review")
-    status = {n: "partial" if n == "Decompile" else "not exposed" for n in names}
+    status = {n: "partial" if n in ("Inspect", "Decompile") else "not exposed" for n in names}
     summary = {"archive_commit": PIN, "archive_sha256": SHA256,
                "donor_files": len(files), "src_rust_files": len(modules),
                "source_command_variants": len(names), "status": dict(Counter(status.values())),
                "full_commands_verified": 0, "execution_path_coverage": None,
                "note": "Static source counts, not runtime coverage or donor performance. "
-                       "Includes cfg variants. Decompile: named AMD64 PE export text subset only."}
+                       "Includes cfg variants. Decompile: named AMD64 PE export text only. Inspect: ZIP32 directory subset only."}
     args.out.write_text(json.dumps({"summary": summary, "commands": status,
                                    "src_rust_inventory": sorted(modules)}, indent=2)+"\n")
     print(json.dumps(summary, indent=2))

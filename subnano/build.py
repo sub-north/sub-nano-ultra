@@ -83,6 +83,25 @@ def build_cpp():
     cl(lines)
 
 
+def build_unrestricted():
+    """Reproduce the historical standalone C++ amalgamation from the current sources."""
+    source = SUBNANO / "experiments/unrestricted-nanolize/reconstructed/unrestricted.cpp"
+    cpp = SUBNANO / "cpp"
+    body = "// Standalone Ultra amalgamation; regenerate with build.py --only unrestricted.\n"
+    for name in ("decompiler.cpp", "subnano-cpp.cpp"):
+        body += (cpp / name).read_text(encoding="utf-8").replace('#include "decompiler.hpp"', "")
+    body = body.replace("subnano-cpp", "subnano-unrestricted")
+    if source.read_text(encoding="utf-8") != body:
+        source.write_text(body, encoding="utf-8", newline="\n")
+    BIN.mkdir(parents=True, exist_ok=True)
+    binary = BIN / "subnano-unrestricted"
+    if os.name == "nt":
+        cl([f'call "{vcvars()}" >nul',
+            f'cl /nologo /O2 /MT /EHsc /std:c++20 /Fe:"{binary}.exe" /Fo:"{binary}.obj" "{source}"'])
+    else:
+        run([os.environ.get("CXX", "c++"), "-std=c++20", "-O2", str(source), "-o", str(binary)])
+
+
 def build_hybrid(name="subnano-ultra.exe"):
     if os.name != "nt":
         return build_portable("hybrid", name)
@@ -104,11 +123,13 @@ def build_hybrid(name="subnano-ultra.exe"):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--only", choices=["rust", "rust-core", "cpp", "hybrid", "cpp-only"], default=None)
+    parser.add_argument("--only", choices=["rust", "rust-core", "cpp", "hybrid", "cpp-only", "unrestricted"], default=None)
     parser.add_argument("--branded", action="store_true", help="Build sub-nano-ultra.exe for the hybrid target")
     parser.add_argument("--ultra-name", choices=["sub-nano-ultra.exe", "subnano-ultra.exe", "subnv-ultra.exe"], help="Choose a compatible Ultra executable name")
     args = parser.parse_args()
     hybrid_name = args.ultra_name or ("sub-nano-ultra.exe" if args.branded else "subnano-ultra.exe")
+    if args.only == "unrestricted":
+        build_unrestricted()
     if args.only == "cpp-only":
         if os.name == "nt":
             parser.error("cpp-only verification build requires a Unix C++ toolchain")
@@ -121,12 +142,12 @@ def main():
         build_cpp()
     if args.only in (None, "hybrid"):
         build_hybrid(hybrid_name)
-    for name in ("zword-rewrite.exe", "subnano-cpp.exe", hybrid_name):
+    for name in ("zword-rewrite.exe", "subnano-cpp.exe", "subnano-unrestricted.exe", hybrid_name):
         path = (SUBNANO / "rust-core/target/release" / name) if name == "zword-rewrite.exe" else (BIN / name)
         if os.name != "nt":
             path = path.with_suffix("")
         if path.is_file():
-            print(name, path.stat().st_size, path)
+            print(path.name, path.stat().st_size, path)
 
 
 if __name__ == "__main__":

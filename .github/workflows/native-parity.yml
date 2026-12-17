@@ -20,6 +20,10 @@ jobs:
       - run: "python -m pip install --only-binary=:all: Pillow"
       - run: python tests/proof.py selection tests/test_selection.py
       - run: python tests/proof.py build subnano/build.py --branded
+      - if: runner.os == 'Windows'
+        run: python tests/proof.py archive tests/archive.py subnano/bin/sub-nano-ultra.exe
+      - if: runner.os == 'Linux'
+        run: python tests/proof.py archive tests/archive.py subnano/bin/sub-nano-ultra
       - if: runner.os == 'Linux'
         run: python tests/proof.py generated-pe tests/test_native_cli.py
       - if: runner.os == 'Windows'
@@ -28,6 +32,15 @@ jobs:
         run: python tests/proof.py rust tests/windows_native.py subnano/rust-core/target/release/zword-rewrite.exe
       - if: always() && runner.os == 'Windows'
         run: python tests/proof.py cpp tests/windows_native.py subnano/bin/subnano-cpp.exe
+      - run: python tests/proof.py standalone-build subnano/build.py --only unrestricted
+      - run: git diff --exit-code -- subnano/experiments/unrestricted-nanolize/reconstructed/unrestricted.cpp
+      - if: runner.os == 'Windows'
+        run: python tests/proof.py standalone tests/windows_native.py subnano/bin/subnano-unrestricted.exe
+      - if: runner.os == 'Linux'
+        run: python tests/proof.py standalone tests/test_native_cli.py
+        env:
+          ULTRA: subnano/bin/subnano-unrestricted
+          ULTRA_STANDALONE: "1"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

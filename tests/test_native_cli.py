@@ -55,6 +55,19 @@ class NativeCLI(unittest.TestCase):
         for name, (_, expression) in expressions.items():
             r = self.invoke(name)
             self.assertEqual(r.returncode, 0, r.stderr)
+            if not os.environ.get("ULTRA_STANDALONE"):
+                lines = r.stdout.splitlines(keepends=True)
+                for i,line in enumerate(lines):
+                    got = subprocess.run([str(CLI), "decompile", "--offset", str(i), str(self.dll),
+                                          name, "--text", "--max-bytes=1"], text=True,
+                                         check=True, capture_output=True, timeout=5)
+                    self.assertEqual(line, got.stdout)
+                for args in (["--max-bytes", "0"], ["--offset=-1"], ["--offset", str(len(lines)+1)],
+                             ["--bogus"], ["--offset=1", "--offset=2"], ["--max-input-bytes=1"]):
+                    got = subprocess.run([str(CLI), "decompile", str(self.dll), name, "--text", *args],
+                                         text=True, capture_output=True, timeout=5)
+                    self.assertGreater(got.returncode, 0)
+                    self.assertEqual(got.stdout, "")
             src += r.stdout
             checks += f"if ((uint32_t){name}(a,b,0,0) != ({expression})) return 1;\n"
         src += """int main(void) {
