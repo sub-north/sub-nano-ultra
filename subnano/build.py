@@ -79,9 +79,10 @@ def build_hybrid(name="subnano-ultra.exe"):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--only", choices=["rust", "rust-core", "cpp", "hybrid"], default=None)
-    parser.add_argument("--branded", action="store_true", help="Build subnv-ultra.exe for the hybrid target")
+    parser.add_argument("--branded", action="store_true", help="Build sub-nano-ultra.exe for the hybrid target")
+    parser.add_argument("--ultra-name", choices=["sub-nano-ultra.exe", "subnano-ultra.exe", "subnv-ultra.exe"], help="Choose a compatible Ultra executable name")
     args = parser.parse_args()
-    hybrid_name = "subnv-ultra.exe" if args.branded else "subnano-ultra.exe"
+    hybrid_name = args.ultra_name or ("sub-nano-ultra.exe" if args.branded else "subnano-ultra.exe")
     if args.only in (None, "rust"):
         build_rust_baseline()
     if args.only in (None, "rust-core"):

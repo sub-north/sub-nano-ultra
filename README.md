@@ -1,5 +1,5 @@
-# SubNV-Ultra
-![SubNV: black, deep purple, and metallic silver](docs/subnv-banner.svg)
+# Sub Nano Ultra
+![Sub Nano: black, deep purple, and metallic silver](docs/sub-nano-banner.svg)
 
 **Beyond language. Driven by evidence.**
 
@@ -7,11 +7,11 @@
 
 Ecclesiastes 1:9 (attributed to Qoheleth, the Teacher).
 
-Part of the SubNV family: [Rust](https://github.com/sub-north/SubNV-Rust) | [CPP](https://github.com/sub-north/SubNV-CPP) | [Ultra](https://github.com/sub-north/SubNV-Ultra). Each repository can be used independently.
+Part of the Sub Nano family: [Rust](https://github.com/sub-north/sub-nano-rust) | [CPP](https://github.com/sub-north/sub-nano-cpp) | [Ultra](https://github.com/sub-north/sub-nano-ultra). Each repository can be used independently.
 
-The Hybrid, Unrestricted, and Recursive workflows below were checked against the six-function Windows x86-64 PE fixture, not general binaries. Hybrid uses an evidence-derived dispatch table, not a runtime performance predictor.
+The Hybrid, Unrestricted, and Recursive workflows below were checked against the six-function Windows x86-64 PE fixture, not general binaries. Hybrid uses an evidence-derived dispatch table, not a runtime performance predictor. This is an independent experiment inspired by NVIDIA Nanolize, not an NVIDIA product.
 
-**SubNV-Ultra** is the experimental selective-hybrid extension of the Zword
+**Sub Nano Ultra** is the experimental selective-hybrid extension of the Zword
 rewrite branch. It treats Rust and C++ as equal candidate implementations of a
 single function decompiler: every function is decompiled by each candidate,
 recompiled, behaviour-checked against the original Zword output, benchmarked,
@@ -22,7 +22,7 @@ verified improvement.
 Licensed under **Apache-2.0** (see [`LICENSE`](LICENSE)); this work is derived
 from and attributes the Zword project.
 
-Run python subnano/build.py --only rust-core and then python subnano/build.py --only hybrid --branded to build subnv-ultra.exe. Omit --branded to build the legacy subnano-ultra.exe used by the benchmark and rollback scripts. Only fallback requires a separate original Zword executable: set SUBNV_ORIGINAL_ZWORD to its absolute path.
+Run python subnano/build.py --only rust-core and then python subnano/build.py --only hybrid --branded to build sub-nano-ultra.exe. Pass --ultra-name subnv-ultra.exe to rebuild the previous branded name, or omit both options to build the legacy subnano-ultra.exe used by the benchmark and rollback scripts. Only fallback requires a separate original Zword executable: set SUBNV_ORIGINAL_ZWORD to its absolute path.
 
 ## Modes and verification scope
 
