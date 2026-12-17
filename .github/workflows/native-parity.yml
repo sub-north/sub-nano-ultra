@@ -19,6 +19,7 @@ jobs:
           persist-credentials: false
       - run: "python -m pip install --only-binary=:all: Pillow"
       - run: python tests/proof.py selection tests/test_selection.py
+      - run: python tests/proof.py rollback tests/test_rollback.py
       - run: python tests/proof.py build subnano/build.py --branded
       - if: runner.os == 'Windows'
         run: python tests/proof.py archive tests/archive.py subnano/bin/sub-nano-ultra.exe

@@ -28,7 +28,10 @@ def run(argv, check=True):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--zword", required=True, type=Path, help="Reference executable for measurement only")
+    parser.add_argument("--max-rounds", type=int, default=8)
     args = parser.parse_args()
+    if not 1 <= args.max_rounds <= 32:
+        parser.error("max rounds must be in the range 1..32")
     if not args.zword.is_file():
         parser.error("reference executable not found")
     RESULTS.mkdir(parents=True, exist_ok=True)
@@ -53,10 +56,28 @@ def main():
                            "--out", str(directory)], check=False)
     try:
         run([PY, str(SUBNANO / "select.py"), "--gate", str(evidence / "result.json")])
-        run([PY, str(SUBNANO / "build.py"), "--only", "hybrid"])
-        status = verify(final_dir)
-        if status:
-            rollback = True
+        seen = set()
+        for number in range(1, args.max_rounds + 1):
+            rows = json.loads(selection_path.read_bytes())["functions"]
+            signature = tuple(sorted((r["function"], r["implementation"]) for r in rows))
+            if signature in seen:
+                raise RuntimeError("recursive selection cycle; prior build restored")
+            seen.add(signature)
+            if number > 1:
+                final_dir = Path(tempfile.mkdtemp(dir=RESULTS, prefix=f"round-{number}-"))
+            run([PY, str(SUBNANO / "build.py"), "--only", "hybrid"])
+            status = verify(final_dir)
+            if status:
+                rollback = True
+                break
+            proposal = final_dir / "recursive.json"
+            run([PY, str(SUBNANO / "recursive.py"), "--gate", str(final_dir / "result.json"),
+                 "--out", str(proposal), "--stage-proposal"])
+            if not json.loads(proposal.read_bytes())["requires_revalidation"]:
+                (RESULTS / "recursive.json").write_bytes(proposal.read_bytes())
+                break
+        else:
+            raise RuntimeError("revalidation limit reached; prior build restored")
     except BaseException:
         rollback = True
         raise
@@ -74,8 +95,6 @@ def main():
         raise SystemExit("four-way gate did not write result.json")
     report = json.loads(final_path.read_text(encoding="utf-8"))
     selection = json.loads(selection_path.read_text(encoding="utf-8"))
-    if status == 0:
-        run([PY, str(SUBNANO / "recursive.py"), "--gate", str(final_path)])
     nanolize = Path(os.environ.get("NANORUST_EXE", ""))
     nanolize_report = None
     if nanolize.is_file():
@@ -88,6 +107,7 @@ def main():
     summary = {
         "passed": not rollback and status == 0 and report["passed"],
         "rollback": rollback,
+        "verification_rounds": len(seen),
         "verified_gate": str(final_path),
         "selection": selection["counts"],
         "selected_functions": {c["function"]: c["implementation"] for c in selection["functions"]},

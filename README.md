@@ -212,6 +212,7 @@ Linux native subset (Rust + C++, GNU binutils, GCC and Python):
 ```sh
 python3 subnano/build.py --branded
 python3 tests/test_selection.py
+python3 tests/test_rollback.py
 python3 tests/test_native_cli.py
 python3 tests/archive.py subnano/bin/sub-nano-ultra
 ```
@@ -219,7 +220,14 @@ python3 tests/archive.py subnano/bin/sub-nano-ultra
 `--only cpp-only --branded` builds a C++-only diagnostic instead of the hybrid.
 The generated PE test exercises arithmetic, malformed input and incomplete
 output, not equivalence to a donor. Recursive mode re-ranks the same measurements;
-a changed proposal must be rebuilt and measured before use. The historical unrestricted source was the C++ decoder plus its CLI concatenated,
+a changed proposal must be rebuilt and measured before use.
+The Windows pipeline stages proposals, rebuilds and runs another four-way gate
+on each new native map. Repeated maps and the eight-round default ceiling
+(`--max-rounds`) abort and restore the previous table, selection and binary.
+The standalone recursive command is read-only unless `--stage-proposal` is passed.
+Archived-evidence tests exercise the control flow, not new performance results.
+
+The historical unrestricted source was the C++ decoder plus its CLI concatenated,
 not an independent language search. Rebuild this standalone translation unit
 with `python subnano/build.py --only unrestricted`; it shares the current C++
 decoder and cannot serve as independent verification.

@@ -2,9 +2,10 @@
 
 A changed proposal is not a verified binary: rebuild and re-run the four-way gate.
 """
-from evidence import candidate_metrics, functions, improvements, thresholds
+from evidence import candidate_metrics, functions, improvements, thresholds, write_selection
 import argparse
 import json
+import hashlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -22,6 +23,8 @@ def main():
     parser.add_argument("--ultra-label", default="SubNano Ultra")
     parser.add_argument("--min-improvement", type=float, default=0.05)
     parser.add_argument("--max-regression", type=float, default=0.10)
+    parser.add_argument("--stage-proposal", action="store_true",
+                        help="Stage a changed map for the pipeline to rebuild; no new gate implied")
     args = parser.parse_args()
 
     evidence = json.loads(Path(args.gate).read_text(encoding="utf-8"))
@@ -56,6 +59,8 @@ def main():
                 reason = "positive CPU vs zero baseline"
             elif min(*gains.values(), *baseline.values()) < -args.max_regression - 1e-12:
                 reason = "regression"
+            elif max(baseline.values()) + 1e-12 < args.min_improvement:
+                reason = "insufficient improvement over original"
             elif gains["wall"] + 1e-12 < args.min_improvement or gains["wall"] <= 0:
                 reason = "insufficient wall improvement"
             else:
@@ -80,6 +85,16 @@ def main():
         "fixed_point": True, "rounds": len(history), "requires_revalidation": changed,
         "note": "Finite re-ranking of the measured candidates only. No fresh measurements.",
     }
+    if changed and args.stage_proposal:
+        choices = [{"function": row["function"], "implementation": row["chosen"],
+                    "metrics": row["metrics"][row["chosen"]],
+                    "original_metrics": row["metrics"]["original"],
+                    "reason": "recursive evidence selection"} for row in decisions]
+        proposed = dict(selection, functions=choices, labels=labels,
+                        gate=str(Path(args.gate).resolve()), thresholds=report["thresholds"],
+                        gate_sha256=hashlib.sha256(Path(args.gate).read_bytes()).hexdigest(),
+                        counts={k: sum(v == k for v in incumbent.values()) for k in labels})
+        write_selection(proposed, Path(args.selection), SUBNANO / "cpp/selection_table.inc")
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps({"fixed_point": report["fixed_point"], "changed": changed,
