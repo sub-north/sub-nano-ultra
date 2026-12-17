@@ -1,6 +1,11 @@
 """Build the SubNano Rust baseline, C++ candidate, Rust static library and Ultra hybrid."""
-import argparse
+import sys
 from pathlib import Path
+# Avoid shadowing the standard library's select module with subnano/select.py.
+if sys.path and Path(sys.path[0]).resolve() == Path(__file__).resolve().parent:
+    sys.path.pop(0)
+import argparse
+import os
 import subprocess
 import tempfile
 
@@ -37,16 +42,35 @@ def run(argv, cwd=None):
 
 
 def build_rust_baseline():
-    run(["cargo", "build", "--release", "--locked", "--bin", "zword-rewrite"], cwd=ROOT)
+    run(["cargo", "build", "--release", "--locked", "--bin", "zword-rewrite",
+         "--manifest-path", str(SUBNANO / "rust-core/Cargo.toml")], cwd=ROOT)
 
 
 def build_rust_core():
     # Keep the Rust component reproducible from the crate lockfile in subnano/rust-core.
-    run(["cargo", "build", "--release", "--offline", "--manifest-path",
+    run(["cargo", "build", "--release", "--locked", "--lib", "--manifest-path",
          str(SUBNANO / "rust-core/Cargo.toml")], cwd=ROOT)
 
 
+def build_portable(only, name):
+    BIN.mkdir(parents=True, exist_ok=True)
+    cpp = SUBNANO / "cpp"
+    args = [os.environ.get("CXX", "c++"), "-std=c++20", "-O2", str(cpp / "decompiler.cpp")]
+    if only == "cpp":
+        args += [str(cpp / "subnano-cpp.cpp")]
+    else:
+        args += [str(cpp / "subnano-ultra.cpp")]
+        if only == "cpp-only":
+            args += ["-DSUBNANO_CPP_ONLY"]
+        else:
+            args += [str(SUBNANO / "rust-core/target/release/libsubnano_rust_core.a"),
+                     "-ldl", "-lpthread", "-lm"]
+    run(args + ["-o", str(BIN / Path(name).stem)], cwd=ROOT)
+
+
 def build_cpp():
+    if os.name != "nt":
+        return build_portable("cpp", "subnano-cpp")
     BIN.mkdir(parents=True, exist_ok=True)
     vc = vcvars()
     obj = (SUBNANO / "cpp").resolve()
@@ -60,6 +84,8 @@ def build_cpp():
 
 
 def build_hybrid(name="subnano-ultra.exe"):
+    if os.name != "nt":
+        return build_portable("hybrid", name)
     BIN.mkdir(parents=True, exist_ok=True)
     vc = vcvars()
     obj = (SUBNANO / "cpp").resolve()
@@ -78,11 +104,15 @@ def build_hybrid(name="subnano-ultra.exe"):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--only", choices=["rust", "rust-core", "cpp", "hybrid"], default=None)
+    parser.add_argument("--only", choices=["rust", "rust-core", "cpp", "hybrid", "cpp-only"], default=None)
     parser.add_argument("--branded", action="store_true", help="Build sub-nano-ultra.exe for the hybrid target")
     parser.add_argument("--ultra-name", choices=["sub-nano-ultra.exe", "subnano-ultra.exe", "subnv-ultra.exe"], help="Choose a compatible Ultra executable name")
     args = parser.parse_args()
     hybrid_name = args.ultra_name or ("sub-nano-ultra.exe" if args.branded else "subnano-ultra.exe")
+    if args.only == "cpp-only":
+        if os.name == "nt":
+            parser.error("cpp-only verification build requires a Unix C++ toolchain")
+        build_portable("cpp-only", hybrid_name)
     if args.only in (None, "rust"):
         build_rust_baseline()
     if args.only in (None, "rust-core"):
@@ -92,7 +122,9 @@ def main():
     if args.only in (None, "hybrid"):
         build_hybrid(hybrid_name)
     for name in ("zword-rewrite.exe", "subnano-cpp.exe", hybrid_name):
-        path = (ROOT / "target/release" / name) if name == "zword-rewrite.exe" else (BIN / name)
+        path = (SUBNANO / "rust-core/target/release" / name) if name == "zword-rewrite.exe" else (BIN / name)
+        if os.name != "nt":
+            path = path.with_suffix("")
         if path.is_file():
             print(name, path.stat().st_size, path)
 

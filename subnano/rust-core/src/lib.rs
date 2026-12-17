@@ -35,22 +35,17 @@ fn u64_at(bytes: &[u8], offset: usize) -> Result<u64> {
 impl Pe {
     fn read(path: &Path) -> Result<Self> {
         let bytes = fs::read(path).with_context(|| format!("read {}", path.display()))?;
-        ensure!(&bytes[0..2] == b"MZ", "not a PE file");
+        ensure!(bytes.starts_with(b"MZ"), "not a PE file");
         let pe = u32_at(&bytes, 0x3c)? as usize;
         ensure!(bytes.get(pe..pe + 4) == Some(b"PE\0\0"), "missing PE signature");
         let sections_count = u16_at(&bytes, pe + 6)? as usize;
         let optional_size = u16_at(&bytes, pe + 20)? as usize;
         let optional = pe + 24;
-        let magic = u16_at(&bytes, optional)?;
-        let pe32_plus = magic == 0x20b;
-        ensure!(pe32_plus || magic == 0x10b, "unsupported PE binary");
-        let image_base = if pe32_plus {
-            u64_at(&bytes, optional + 24)?
-        } else {
-            u32_at(&bytes, optional + 28)? as u64
-        };
-        let data_dir = optional + if pe32_plus { 112 } else { 96 };
-        let export_count = u32_at(&bytes, optional + if pe32_plus { 108 } else { 92 })?;
+        ensure!(u16_at(&bytes, pe + 4)? == 0x8664, "expected AMD64");
+        ensure!(optional_size >= 120 && u16_at(&bytes, optional)? == 0x20b, "expected PE32+");
+        let image_base = u64_at(&bytes, optional + 24)?;
+        let data_dir = optional + 112;
+        let export_count = u32_at(&bytes, optional + 108)?;
         let export_directory = if export_count > 0 {
             let rva = u32_at(&bytes, data_dir)?;
             let size = u32_at(&bytes, data_dir + 4)?;
@@ -78,14 +73,16 @@ impl Pe {
             if rva >= section.virtual_address && rva - section.virtual_address < span {
                 let delta = rva - section.virtual_address;
                 ensure!(delta < section.raw_size, "RVA 0x{rva:x} is not file-backed");
-                return Ok((section.raw_offset + delta) as usize);
+                let offset = section.raw_offset as usize + delta as usize;
+                ensure!(offset < self.bytes.len(), "RVA outside file");
+                return Ok(offset);
             }
         }
         bail!("RVA 0x{rva:x} is outside PE sections")
     }
 
     fn export(&self, name: &str) -> Result<u32> {
-        let (directory_rva, _) = self.export_directory.context("PE has no export directory")?;
+        let (directory_rva, directory_size) = self.export_directory.context("PE has no export directory")?;
         let directory = self.rva_to_offset(directory_rva)?;
         let names_count = u32_at(&self.bytes, directory + 24)? as usize;
         let functions = u32_at(&self.bytes, directory + 28)?;
@@ -98,7 +95,11 @@ impl Pe {
                 .map(|n| name_at + n).unwrap_or(name_at);
             if &self.bytes[name_at..end] == name.as_bytes() {
                 let ordinal = u16_at(&self.bytes, self.rva_to_offset(ordinals)? + index * 2)? as usize;
-                return u32_at(&self.bytes, self.rva_to_offset(functions)? + ordinal * 4);
+                ensure!(ordinal < u32_at(&self.bytes, directory + 20)? as usize, "bad ordinal");
+                let rva = u32_at(&self.bytes, self.rva_to_offset(functions)? + ordinal * 4)?;
+                ensure!(rva != 0 && (rva < directory_rva || rva - directory_rva >= directory_size),
+                        "not a local function");
+                return Ok(rva);
             }
         }
         bail!("export {name} not found")
@@ -111,7 +112,7 @@ impl Pe {
             let finish = start + s.raw_size as usize;
             (offset >= start && offset < finish).then_some(finish)
         }).min().unwrap_or(self.bytes.len());
-        Ok((self.image_base + rva as u64, self.bytes[offset..end.min(self.bytes.len())].to_vec()))
+        Ok((self.image_base.checked_add(rva as u64).context("invalid address")?, self.bytes[offset..end.min(self.bytes.len())].to_vec()))
     }
 }
 
@@ -267,13 +268,18 @@ fn compile_function(name: &str, code: &[u8], ip: u64) -> Result<String> {
             bail!("function is too large for the first rewrite path");
         }
     }
-    ensure!(!instructions.is_empty(), "no instructions decoded for {name}");
+    ensure!(instructions.last().is_some_and(|i| i.mnemonic() == Mnemonic::Ret),
+            "incomplete function {name}");
     let mut targets = Vec::new();
     for instr in &instructions {
         if matches!(instr.flow_control(), FlowControl::UnconditionalBranch | FlowControl::ConditionalBranch) {
-            targets.push(instr.near_branch_target());
+            let target = instr.near_branch_target();
+            ensure!(instructions.binary_search_by_key(&target, |i| i.ip()).is_ok(),
+                    "unresolved branch target");
+            targets.push(target);
         }
     }
+    targets.sort_unstable();
     let mut out = String::new();
     out.push_str(&format!(
         "uint64_t {name}(uint64_t rcx, uint64_t rdx, uint64_t r8, uint64_t r9) {{\n"
@@ -283,7 +289,7 @@ fn compile_function(name: &str, code: &[u8], ip: u64) -> Result<String> {
     let mut flags = Flags::None;
     for instr in &instructions {
         let address = instr.ip();
-        if targets.contains(&address) {
+        if targets.binary_search(&address).is_ok() {
             out.push_str(&format!("L_{address:x}:\n"));
         }
         match instr.mnemonic() {

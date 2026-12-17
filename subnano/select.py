@@ -1,7 +1,6 @@
 """Select the fastest verified Rust or C++ implementation per function.
 
-Reads gate evidence, rejects behaviour failures and regressions, retains the
-original Zword implementation when neither candidate provides a verified
+Reads gate evidence, rejects behaviour failures and regressions, refuses to publish a table when neither candidate provides a verified
 improvement, writes selection.json and selection_table.inc, and keeps a
 backup for automatic rollback.
 """
@@ -16,19 +15,7 @@ TABLE = SUBNANO / "cpp/selection_table.inc"
 IMPL_ENUM = {"original": "IMPL_ORIGINAL", "rust": "IMPL_RUST", "cpp": "IMPL_CPP"}
 
 
-def median_wall_bucket(row):
-    return row["median_wall_s"]
-
-
-def candidate_metrics(summary, label, function):
-    item = summary[label]["per_function"].get(function)
-    if item is None:
-        return None
-    return {
-        "wall_s": item["median_wall_s"],
-        "cpu_s": item["median_cpu_s"],
-        "peak_mib": item["max_peak_job_mib"],
-    }
+from evidence import candidate_metrics, improvements, thresholds, functions
 
 
 def choose_function(function, evidence, labels, min_improvement, max_regression):
@@ -41,11 +28,12 @@ def choose_function(function, evidence, labels, min_improvement, max_regression)
     rejected = []
     for kind in ("rust", "cpp"):
         label = labels[kind]
-        row = next((r for r in behavior.get(label, []) if r.get("function") == function), None)
+        rows = [r for r in behavior.get(label, []) if r.get("function") == function]
+        row = rows[0] if len(rows) == 1 else None
         if row is None:
             rejected.append({"implementation": kind, "reason": "missing behavior result"})
             continue
-        if not row.get("passed"):
+        if row.get("passed") is not True:
             rejected.append({"implementation": kind, "reason": "behaviour verification failed"})
             continue
         metrics = candidate_metrics(evidence["summary"], label, function)
@@ -54,27 +42,22 @@ def choose_function(function, evidence, labels, min_improvement, max_regression)
             continue
         cheapest = min(metrics["wall_s"], metrics["cpu_s"], metrics["peak_mib"])
         # Compare each metric against the original before judging improvement.
-        improvements = {
-            "wall": 1.0 - metrics["wall_s"] / original["wall_s"],
-            "cpu": 1.0 - metrics["cpu_s"] / original["cpu_s"],
-            "memory": 1.0 - metrics["peak_mib"] / original["peak_mib"],
-        }
-        regressions = {
-            "wall": metrics["wall_s"] / original["wall_s"] - 1.0,
-            "cpu": metrics["cpu_s"] / original["cpu_s"] - 1.0,
-            "memory": metrics["peak_mib"] / original["peak_mib"] - 1.0,
-        }
+        gains = improvements(metrics, original)
+        if gains is None:
+            rejected.append({"implementation": kind, "reason": "positive CPU vs zero baseline"})
+            continue
+        regressions = {key: -value for key, value in gains.items()}
         if any(v > max_regression for v in regressions.values()):
             rejected.append({"implementation": kind, "metrics": metrics,
                              "reason": "regression exceeds threshold", "regressions": regressions})
             continue
-        if max(improvements.values()) < min_improvement:
+        if max(gains.values()) < min_improvement:
             rejected.append({"implementation": kind, "metrics": metrics,
-                             "reason": "no verified improvement", "improvements": improvements})
+                             "reason": "no verified improvement", "improvements": gains})
             continue
         valid.append({
             "implementation": kind, "metrics": metrics,
-            "improvements": improvements, "regressions": regressions,
+            "improvements": gains, "regressions": regressions,
             "binary_size": evidence["binaries"][label].get("size_bytes", 0),
         })
     if not valid:
@@ -114,16 +97,21 @@ def main():
 
     evidence = json.loads(Path(args.gate).read_text(encoding="utf-8"))
     labels = {"original": args.original_label, "rust": args.rust_label, "cpp": args.cpp_label}
+    thresholds(args)
+    functions(evidence, args.original_label)
     original_rows = [r for r in evidence["behavior"].get(args.original_label, [])
                      if isinstance(r, dict) and "function" in r]
     if not original_rows:
         raise RuntimeError("gate evidence has no original behavior rows")
     choices = []
     for row in original_rows:
-        if not row.get("passed"):
+        if row.get("passed") is not True:
             raise RuntimeError(f"original Zword failed baseline behaviour on {row['function']}")
         choices.append(choose_function(row["function"], evidence, labels,
                                        args.min_improvement, args.max_regression))
+    rejected = [c["function"] for c in choices if c["implementation"] == "original"]
+    if rejected:
+        parser.error("no qualified native implementation for: " + ", ".join(rejected))
     selection = {
         "gate": str(Path(args.gate).resolve()),
         "gate_sha256": __import__("hashlib").sha256(Path(args.gate).read_bytes()).hexdigest(),
