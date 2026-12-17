@@ -1,0 +1,23 @@
+name: Ultra shift diagnostics
+on:
+  push:
+    branches: [audit/ultra-shift-diagnostic]
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m pip install Pillow
+      - run: python tests/proof.py build subnano/build.py --branded
+      - run: |
+          c++ -std=c++20 -O2 -DSUBNANO_CPP_ONLY subnano/cpp/decompiler.cpp subnano/cpp/subnano-ultra.cpp -o subnano/bin/cpp-only-hybrid
+          python tests/proof.py diagnose-shift tests/shift_recompile.py subnano/bin/sub-nano-ultra subnano/bin/cpp-only-hybrid subnano/bin/subnano-cpp
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ultra-shift-diagnostic
+          path: proof/
