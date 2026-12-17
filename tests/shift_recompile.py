@@ -61,6 +61,14 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=os.name=='nt') as directo
                 root/'fixture.def','-o',pe],check=True,timeout=45)
         compile_source(SRC,original,True,False)
         reference=original
+    if not windows:
+        sp.run(['gcc','--version'],check=True)
+        sp.run(['objdump','-d','--disassemble=shift_left',pe],check=True)
+        for candidate in sys.argv[1:]:
+            candidate=Path(candidate).resolve()
+            for args in (('decompile',pe,'shift_left','--text'),):
+                p=sp.run([candidate,*args],capture_output=True,text=True,timeout=15)
+                print(candidate.name,'return=',p.returncode,'stdout=',p.stdout,'stderr=',p.stderr,flush=True)
     library=ct.CDLL(str(reference))
     total=0
     for name,( *args,restype) in shapes.items():
