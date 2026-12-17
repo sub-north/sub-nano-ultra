@@ -96,6 +96,61 @@ class NativeCLI(unittest.TestCase):
             self.assertEqual(r.returncode, 1)
             self.assertEqual(r.stdout, "")
 
+    def test_generated_control_flow_and_memory(self):
+        # Exercise both paths of a branch, including pointer writes and null input.
+        (self.work / "branch.s").write_text(""".text
+.globl GuardStore
+GuardStore:
+    test %rcx,%rcx
+    je 1f
+    mov %edx,(%rcx)
+    mov %edx,%eax
+    ret
+1:
+    xor %eax,%eax
+    ret
+    int3
+.globl zSumTo
+zSumTo:
+    mov %ecx,%eax
+    test %edx,%edx
+    je 2f
+    add %edx,%eax
+2:
+    ret
+    int3
+""")
+        def run(*args):
+            subprocess.run(args, cwd=self.work, check=True, timeout=20)
+        run("as","--64","branch.s","-o","branch.o")
+        run("objcopy","-O","pe-x86-64","branch.o","branch.obj")
+        run("ld","-mi386pep","--dll","--export-all-symbols","-e","GuardStore",
+            "branch.obj","-o",str(self.dll))
+        bodies = []
+        for name in ("GuardStore","zSumTo"):
+            result = self.invoke(name)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            bodies.append(result.stdout)
+        main = """
+int main(void) {
+    uint32_t a=0, b=0xdeadbeefu;
+    for (int i=0;i<10000;i++) {
+        uint32_t cell[3]={0xa5a5a5a5u, ~a, 0xf0f0f0f0u};
+        if (GuardStore(0,a,0,0) != 0) return 1;
+        if (GuardStore((uintptr_t)&cell[1],a,0,0) != a) return 2;
+        if (cell[0]!=0xa5a5a5a5u || cell[1]!=a || cell[2]!=0xf0f0f0f0u) return 3;
+        if (zSumTo(a,0,0,0)!=a || zSumTo(a,b,0,0)!=(uint32_t)(a+b)) return 4;
+        a=a*1664525u+1013904223u;
+        b=b*1103515245u+12345u;
+    }
+    return 0;
+}
+"""
+        (self.work/"branch-check.c").write_text("#include <stdint.h>\n"+"".join(bodies)+main)
+        run("cc","-std=c11","-O2","-Werror=return-type","branch-check.c","-o","branch-check")
+        run("./branch-check")
+        print("2 generated exports, 40,000 guarded branch/return calls; checked adjacent memory")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
