@@ -14,3 +14,6 @@ iced-x86 = { version = "1.21", default-features = false, features = ["std", "dec
 [profile.release]
 opt-level = 3
 strip = "symbols"
+
+[features]
+verified-store-test = []

@@ -4,13 +4,16 @@ from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 src=root/"subnano/cpp/decompiler.cpp"
 suite=root/"tests"
+rust=root/"subnano/rust-core"
+sp.run(["cargo","build","--release","--locked","--lib","--features","verified-store-test","--manifest-path",rust/"Cargo.toml"],check=True,timeout=300)
+lib=rust/"target/release"
 def run(*args):
     sp.run(args,check=True,timeout=180)
 with tempfile.TemporaryDirectory() as name:
     out=Path(name)
     binary=out/("pe-store.exe" if os.name=="nt" else "pe-store")
     if os.name!="nt":
-        run("c++","-std=c++20","-O2","-DSUBNANO_TEST_VERIFIED_EXPORT",src,suite/"pe_store_gate.cpp","-lcrypto","-o",binary)
+        run("c++","-std=c++20","-O2","-DSUBNANO_TEST_VERIFIED_EXPORT","-DSUBNANO_TEST_RUST_SNAPSHOT",src,suite/"pe_store_gate.cpp",lib/"libsubnano_rust_core.a","-lcrypto","-ldl","-lpthread","-lm","-o",binary)
         run(sys.executable,suite/"pe_store_gate.py",binary)
     else:
         spec=importlib.util.spec_from_file_location("builder",root/"subnano/build.py")
@@ -22,7 +25,7 @@ with tempfile.TemporaryDirectory() as name:
         vc=builder.vcvars()
         probe=out/"junction-probe.exe"
         builder.cl([f'call "{vc}" >nul',
-            f'cl /nologo /std:c++20 /EHsc /DSUBNANO_TEST_VERIFIED_EXPORT "{src}" "{suite / "pe_store_gate.cpp"}" /Fe:"{binary}" bcrypt.lib',
+            f'cl /nologo /std:c++20 /EHsc /DSUBNANO_TEST_VERIFIED_EXPORT /DSUBNANO_TEST_RUST_SNAPSHOT "{src}" "{suite / "pe_store_gate.cpp"}" /Fe:"{binary}" "{lib / "subnano_rust_core.lib"}" bcrypt.lib synchronization.lib advapi32.lib ws2_32.lib userenv.lib ntdll.lib',
             f'cl /nologo /std:c++20 /EHsc "{suite / "snapshot_windows.cpp"}" /Fe:"{probe}" bcrypt.lib'],cwd=out)
         fixture=gate.compile_fixture(vc,out/"fixture")
         run(sys.executable,suite/"pe_msvc_store.py",binary,fixture,*gate.TARGETS)

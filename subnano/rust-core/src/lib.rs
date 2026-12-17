@@ -35,6 +35,10 @@ fn u64_at(bytes: &[u8], offset: usize) -> Result<u64> {
 impl Pe {
     fn read(path: &Path) -> Result<Self> {
         let bytes = fs::read(path).with_context(|| format!("read {}", path.display()))?;
+        Self::parse(bytes)
+    }
+
+    fn parse(bytes: Vec<u8>) -> Result<Self> {
         ensure!(bytes.starts_with(b"MZ"), "not a PE file");
         let pe = u32_at(&bytes, 0x3c)? as usize;
         ensure!(bytes.get(pe..pe + 4) == Some(b"PE\0\0"), "missing PE signature");
@@ -428,7 +432,10 @@ fn compile_function(name: &str, code: &[u8], ip: u64) -> Result<String> {
 }
 
 pub fn decompile_text(path: &str, function: &str) -> Result<String> {
-    let pe = Pe::read(Path::new(path))?;
+    decompile_parsed(Pe::read(Path::new(path))?, function)
+}
+
+fn decompile_parsed(pe: Pe, function: &str) -> Result<String> {
     let rva = pe.export(function)?;
     let (ip, code) = pe.read_code(rva)?;
     compile_function(function, &code, ip)
@@ -463,4 +470,28 @@ pub extern "C" fn subnano_rust_decompile(
         *out.add(bytes.len()) = 0;
     }
     i32::try_from(bytes.len()).unwrap_or(-1)
+}
+
+#[cfg(feature = "verified-store-test")]
+/// Test bridge used only with immutable memory retained by the verified C++ reader.
+///
+/// # Safety
+/// Input points to len readable bytes and name is NUL-terminated. Output is
+/// writable for cap bytes; the memory regions do not overlap.
+#[no_mangle]
+pub unsafe extern "C" fn subnano_rust_test_verified(
+    input: *const u8, len: usize, name: *const c_char, output: *mut u8, cap: usize
+) -> i32 {
+    if input.is_null() || name.is_null() || output.is_null() || len > 104857600 || cap == 0 {
+        return -1;
+    }
+    let Ok(name) = (unsafe { CStr::from_ptr(name) }).to_str() else { return -1 };
+    let Ok(text) = Pe::parse(unsafe { std::slice::from_raw_parts(input,len) }.to_vec())
+        .and_then(|pe| decompile_parsed(pe,name)) else { return -1 };
+    if text.len() >= cap || text.len() > i32::MAX as usize { return -1; }
+    unsafe {
+        std::ptr::copy_nonoverlapping(text.as_ptr(),output,text.len());
+        *output.add(text.len())=0;
+    }
+    text.len() as i32
 }
