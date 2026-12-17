@@ -11,18 +11,26 @@ Part of the Sub Nano family: [Rust](https://github.com/sub-north/sub-nano-rust) 
 
 The Hybrid, Unrestricted, and Recursive workflows below were checked against the six-function Windows x86-64 PE fixture, not general binaries. Hybrid uses an evidence-derived dispatch table, not a runtime performance predictor. This is an independent experiment inspired by NVIDIA Nanolize, not an NVIDIA product.
 
-**Sub Nano Ultra** is the experimental selective-hybrid extension of the Zword
-rewrite branch. It treats Rust and C++ as equal candidate implementations of a
-single function decompiler: every function is decompiled by each candidate,
-recompiled, behaviour-checked against the original Zword output, benchmarked,
-and only then selected per function. The original Zword implementation remains
-the fallback whenever neither candidate passes verification or earns a
-verified improvement.
+**Experimental branch: no external runtime fallback. Not a full Zword port.**
+The imported Zword archive at `040294e8375aab4d4be514089206d5dd5930eb51`
+contains 3,004 files, 551 Rust sources under src/ and 154 source-level Command
+variants (including conditional variants). The CLI implements part of one:
+`decompile` for named AMD64 PE exports, emitting C-like text. No full command
+or execution-path parity is verified. The source pin is an imported archive,
+not proof that the historical benchmark binary was built from that revision.
+Run `python tests/inventory.py ARCHIVE.zip --out inventory.json` to check the pin.
+
+The production-style hybrid build uses two native decoders. Unmeasured exports
+try C++ then Rust; measured exports prefer the selected backend. Native errors
+can try the other backend but never run an original executable. If no backend
+succeeds, the CLI exits nonzero. This is a compatibility gap for inputs that
+previously relied on Zword. A native success on an unfamiliar export is not
+evidence of equivalence. Timing and selection tables below are **historical**.
 
 Licensed under **Apache-2.0** (see [`LICENSE`](LICENSE)); this work is derived
 from and attributes the Zword project.
 
-Run python subnano/build.py --only rust-core and then python subnano/build.py --only hybrid --branded to build sub-nano-ultra.exe. Pass --ultra-name subnv-ultra.exe to rebuild the previous branded name, or omit both options to build the legacy subnano-ultra.exe used by the benchmark and rollback scripts. Only fallback requires a separate original Zword executable: set SUBNV_ORIGINAL_ZWORD to its absolute path.
+Run python subnano/build.py --only rust-core and then python subnano/build.py --only hybrid --branded to build sub-nano-ultra.exe. Pass --ultra-name subnv-ultra.exe to rebuild the previous branded name, or omit both options to build the legacy subnano-ultra.exe used by the benchmark and rollback scripts.
 
 ## Modes and verification scope
 
@@ -43,25 +51,17 @@ Run python subnano/build.py --only rust-core and then python subnano/build.py --
   configured threshold (default **10%** vs original Zword), requires at least
   one verified improvement of **5%** over original Zword, ranks surviving
   candidates by wall time, then CPU, then peak job memory, then binary size,
-  and keeps `original` when neither candidate qualifies. It writes
+  and refuses to replace the current table when neither qualifies. It writes
   `subnano/selection.json` and generates `subnano/cpp/selection_table.inc`,
   backing up the previous table (`.inc.bak`) and selection (`.json.bak`).
 - **C ABI static library into the C++ Ultra executable** —
   `subnano/cpp/subnano-ultra.cpp` is one MSVC `/O2 /MT` executable linking the
   C++ decompiler object with `subnano_rust_core.lib` through the C ABI. A
-  generated `SELECTION[]` table dispatches each function to `IMPL_RUST`,
-  `IMPL_CPP`, or `IMPL_ORIGINAL`.
-- **Automatic behaviour/regression rejection and rollback** — `select.py`
-  records rejection reasons per function, and `subnano/pipeline.py` rebuilds
-  nothing by hand: if the four-way gate (Original, Rust, C++, Ultra) fails,
-  the pipeline restores the previous `selection_table.inc.bak` (or an
-  original-only table when no backup exists), rebuilds `subnano-ultra.exe`,
-  reruns the gate once, and records the event in `rollback.json`. The
-  published run passed with rollback not triggered.
-- **Original Zword fallback** — when the table selects `original`, a function
-  is absent from the table, or the selected implementation returns `-1`
-  (missing output / error), Ultra spawns the original Zword binary with the
-  same arguments.
+  generated `SELECTION[]` table selects the preferred native decoder.
+  Legacy original-only rows explicitly fail rather than launching a subprocess.
+- **Rollback:** the pipeline saves the prior executable, selection JSON and
+  table as a unit, restores them on failure and reruns the four-way gate after
+  a failed comparison. Restoring a working build is still a failed proposal.
 
 Current selection (from `results/gate-ultra/result.json`, 0 original / 2 Rust /
 4 C++):
@@ -173,8 +173,7 @@ docs/
    thresholds and writes `selection.json` plus the generated
    `selection_table.inc`.
 5. **Hybrid.** `subnano-ultra.exe` links C++ and Rust objects and dispatches
-   per function via `SELECTION[]`, falling back to the original Zword binary
-   when needed.
+   per function via `SELECTION[]`, without a donor subprocess.
 6. **Pipeline.** `pipeline.py` chains build → three-way evidence gate →
    select → hybrid build → four-way gate → automatic rollback on failure →
    optional Nanolize read-only scan → `summary.json`.
@@ -194,21 +193,28 @@ Requirements:
   `Cargo.lock`).
 - Python 3 with `pywin32` installed (Windows Job Objects for accounting) and
   PowerShell for the chart scripts.
-- The full Zword workspace for end-to-end replay: `pipeline.py` and
-  `subnano-ultra.cpp` expect the parent repository's Rust baseline
-  (`cargo build --release --locked --bin zword-rewrite` in the repo root) and
-  the original Zword binary at `C:\Users\G4mer\Desktop\RE\zword\bin\zword.exe`
-  (override `SUBNANO_ORIGINAL_ZWORD` when compiling `subnano-ultra.cpp`, pass
-  `--zword` to `gate.py`, and adjust the constant in `pipeline.py` / the
-  optional `NANORUST_EXE` path). The Rust core and C++ sources in this
-  repository build on their own; the parent Zword workspace itself is not
-  included in this standalone repository.
+- To run a fresh upstream comparison only, provide the reference executable
+  explicitly. The Rust baseline CLI builds from this checkout's rust-core.
 
-Full reproducible run (from the repository root in the Zword workspace):
+Windows reference comparison (requires a separately verified reference):
 
 ```powershell
-python subnano/pipeline.py
+python subnano/pipeline.py --zword PATH_TO_REFERENCE_EXE
 ```
+
+Linux native subset (Rust + C++, GNU binutils, GCC and Python):
+
+```sh
+python3 subnano/build.py --branded
+python3 tests/test_selection.py
+python3 tests/test_native_cli.py
+```
+
+`--only cpp-only --branded` builds a C++-only diagnostic instead of the hybrid.
+The generated PE test exercises arithmetic, malformed input and incomplete
+output, not equivalence to a donor. Recursive mode re-ranks the same measurements;
+a changed proposal must be rebuilt and measured before use. Unrestricted is
+still a separate historical implementation, not a general reconstruction engine.
 
 The pipeline builds the Rust baseline and static core, the C++ candidate, and
 the Ultra hybrid, then writes its gate evidence to `subnano/results/` (the
@@ -220,7 +226,7 @@ Individual steps:
 ```powershell
 python subnano/build.py                       # rust baseline + rust-core + cpp + hybrid
 python subnano/build.py --only hybrid         # rebuild subnano-ultra.exe only
-python benchmarks/windows-x64-pe/gate.py --out .tmp/gate-baseline
+python benchmarks/windows-x64-pe/gate.py --zword PATH_TO_REFERENCE_EXE --out .tmp/gate-baseline
 python subnano/select.py --gate subnano/results/gate-rust-cpp/result.json
 python subnano/recursive.py --gate subnano/results/gate-ultra/result.json `
   --selection subnano/selection.json --out subnano/results/recursive.json
@@ -298,10 +304,8 @@ consolidated under top-level `results/` and `docs/`.
   ticks). Wall ordering between Rust and C++ candidates is close (e.g.
   0.0891 s vs 0.0939 s in the Ultra gate) and selection follows the recorded
   single-host evidence.
-- **No secrets, but absolute paths.** Scripts and evidence JSON were copied
-  verbatim and embed workstation paths such as
-  `C:\Users\G4mer\...`; they contain no credentials or tokens. Adjust the
-  paths for other machines.
+- **Archived evidence.** Historical JSON can contain machine-specific paths.
+  New comparisons use the supplied reference path instead.
 - **Static scan scope.** `results/nanolize-scan.json` is a read-only scan of
   `subnano/` that found 3 Python complexity candidates (`select.py`
   `choose_function`/`main`, `pipeline.py` `main`); non-Python sources were
@@ -309,8 +313,7 @@ consolidated under top-level `results/` and `docs/`.
   unrestricted experiment's scan of `tree/` reports 4 source files / 1,060
   lines / 0 candidates.
 - **Static hybrid dispatch.** Ultra is a build-time dispatch table from the
-  recorded evidence, not a runtime profiler; fallback to original Zword needs
-  the original executable available at the configured path.
+  recorded evidence, not a runtime profiler.
 
 ## License and attribution
 
@@ -318,5 +321,4 @@ consolidated under top-level `results/` and `docs/`.
   from the Zword project).
 - **Attribution:** SubNano Ultra is built on and derived from the Zword
   project; the original Zword implementation, gate methodology, fixture, and
-  licensing come from Zword, which remains the fallback and reference baseline
-  for all verification here.
+  licensing come from Zword, the reference baseline.

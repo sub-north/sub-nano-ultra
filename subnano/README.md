@@ -3,12 +3,11 @@
 SubNano Ultra is the experimental hybrid extension of the Zword rewrite branch.
 It treats Rust and C++ as equal candidates: every function is decompiled by
 each implementation, recompiled, behaviour-checked, benchmarked, and only then
-selected. The original Zword implementation remains the fallback whenever
-neither candidate passes verification or improves on the original.
+selected. This branch no longer launches Zword as a fallback. Unsupported cases fail explicitly. See the root README for the partial coverage boundary.
 
 ## Components
 
-- `target/release/zword-rewrite.exe` — preserved SubNano Rust baseline CLI.
+- `subnano/rust-core/target/release/zword-rewrite.exe` — preserved SubNano Rust baseline CLI.
 - `subnano/rust-core/` — the same Rust decompilation logic exposed through a
   C ABI static library (`subnano_rust_decompile`).
 - `subnano/cpp/decompiler.cpp` — independent C++ decoder/decompiler implementation
@@ -16,8 +15,8 @@ neither candidate passes verification or improves on the original.
 - `subnano/cpp/subnano-cpp.cpp` — SubNano C++ CLI.
 - `subnano/cpp/subnano-ultra.cpp` — hybrid executable linking the C++ object
   and Rust static library through the C ABI. The generated
-  `selection_table.inc` chooses per function between Rust, C++ and Original
-  Zword; runtime fallback to original Zword protects against missing outputs.
+  `selection_table.inc` chooses per function between Rust and C++.
+  Unknown functions try native decoders, not a donor process.
 - `subnano/select.py` — evidence selector. It requires a passing behaviour row,
   rejects regressions above the configured threshold (default 10%), requires a
   verified improvement (default 5% on at least one of wall/CPU/memory), ranks
@@ -34,7 +33,7 @@ neither candidate passes verification or improves on the original.
 Run with the workspace Python (pywin32 installed for Windows Job Objects):
 
 ```powershell
-python subnano/pipeline.py
+python subnano/pipeline.py --zword PATH_TO_REFERENCE_EXE
 ```
 
 The four-way gate uses the existing `benchmarks/windows-x64-pe/gate.py`

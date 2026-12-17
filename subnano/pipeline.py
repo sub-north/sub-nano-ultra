@@ -1,10 +1,13 @@
 """Run the SubNano Ultra reproducible comparison with automatic rollback."""
+import sys
+from pathlib import Path
+if sys.path and Path(sys.path[0]).resolve() == Path(__file__).resolve().parent:
+    sys.path.pop(0)
+import argparse
 import json
 import os
-from pathlib import Path
-import shutil
 import subprocess
-import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 SUBNANO = ROOT / "subnano"
@@ -23,67 +26,57 @@ def run(argv, check=True):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--zword", required=True, type=Path, help="Reference executable for measurement only")
+    args = parser.parse_args()
+    if not args.zword.is_file():
+        parser.error("reference executable not found")
     RESULTS.mkdir(parents=True, exist_ok=True)
     run([PY, str(SUBNANO / "build.py")])
+    rust = SUBNANO / "rust-core/target/release/zword-rewrite.exe"
+    hybrid = BIN / "subnano-ultra.exe"
+    gate = [PY, str(GATE), "--zword", str(args.zword.resolve()),
+            "--implementation", f"SubNano Rust={rust}",
+            "--implementation", f"SubNano C++={BIN / 'subnano-cpp.exe'}",
+            "--warmups", "1", "--repeats", "5"]
+    evidence = RESULTS / "gate-rust-cpp"
+    run(gate + ["--out", str(evidence)])
 
-    # 1. Evidence pass for the single-language candidates.
-    evidence_path = RESULTS / "evidence-rust-cpp.json"
-    run([PY, str(GATE),
-         "--zword", str(Path(r"C:\Users\G4mer\Desktop\RE\zword\bin\zword.exe")),
-         "--implementation", f"SubNano Rust={ROOT / 'target/release/zword-rewrite.exe'}",
-         "--implementation", f"SubNano C++={BIN / 'subnano-cpp.exe'}",
-         "--out", str(RESULTS / "gate-rust-cpp"),
-         "--warmups", "1", "--repeats", "5"])
-
-    # 2. Select the best verified candidate per function and build the hybrid.
-    run([PY, str(SUBNANO / "select.py"), "--gate", str(RESULTS / "gate-rust-cpp/result.json")])
-    run([PY, str(SUBNANO / "build.py"), "--only", "hybrid"])
-
-    # 3. Full four-way reproducible gate.
+    # Roll back the exact prior pair and executable together, not stale .bak files.
+    selection_path = SUBNANO / "selection.json"
+    table = SUBNANO / "cpp/selection_table.inc"
+    original = {p: p.read_bytes() for p in (selection_path, table, hybrid)}
+    rollback = False
     final_dir = RESULTS / "gate-ultra"
-    if final_dir.exists():
-        shutil.rmtree(final_dir)
-    status = run([PY, str(GATE),
-                  "--zword", str(Path(r"C:\Users\G4mer\Desktop\RE\zword\bin\zword.exe")),
-                  "--implementation", f"SubNano Rust={ROOT / 'target/release/zword-rewrite.exe'}",
-                  "--implementation", f"SubNano C++={BIN / 'subnano-cpp.exe'}",
-                  "--implementation", f"SubNano Ultra={BIN / 'subnano-ultra.exe'}",
-                  "--out", str(final_dir),
-                  "--warmups", "1", "--repeats", "5"], check=False)
-    final_path = final_dir / "result.json"
-    if status != 0:
-        # Automatic rollback: restore the prior verified selection (or original-only),
-        # rebuild the hybrid, and rerun the four-way gate once.
-        backup = SUBNANO / "cpp/selection_table.inc.bak"
-        table = SUBNANO / "cpp/selection_table.inc"
-        if backup.is_file():
-            shutil.copyfile(backup, table)
-        else:
-            table.write_text(
-                "static const SelectionEntry SELECTION[] = {\n"
-                "    {nullptr, IMPL_ORIGINAL}\n};\n", encoding="utf-8")
-        rollback = {"trigger": "four-way gate failed", "selection_restored": True,
-                    "previous_result": str(final_path)}
-        (RESULTS / "rollback.json").write_text(json.dumps(rollback, indent=2), encoding="utf-8")
+    def verify(directory):
+        return run(gate + ["--implementation", f"SubNano Ultra={hybrid}",
+                           "--out", str(directory)], check=False)
+    try:
+        run([PY, str(SUBNANO / "select.py"), "--gate", str(evidence / "result.json")])
         run([PY, str(SUBNANO / "build.py"), "--only", "hybrid"])
-        if final_dir.exists():
-            shutil.rmtree(final_dir)
-        status = run([PY, str(GATE),
-                      "--zword", str(Path(r"C:\Users\G4mer\Desktop\RE\zword\bin\zword.exe")),
-                      "--implementation", f"SubNano Rust={ROOT / 'target/release/zword-rewrite.exe'}",
-                      "--implementation", f"SubNano C++={BIN / 'subnano-cpp.exe'}",
-                      "--implementation", f"SubNano Ultra={BIN / 'subnano-ultra.exe'}",
-                      "--out", str(final_dir),
-                      "--warmups", "1", "--repeats", "5"], check=False)
+        status = verify(final_dir)
+        if status:
+            rollback = True
+    except BaseException:
+        rollback = True
+        raise
+    finally:
+        if rollback:
+            for path, content in original.items():
+                path.write_bytes(content)
+            (RESULTS / "rollback.json").write_text(json.dumps(
+                {"trigger": "candidate verification failed", "selection_restored": True}), encoding="utf-8")
+    if rollback:
+        final_dir = Path(tempfile.mkdtemp(dir=RESULTS, prefix="rollback-gate-"))
+        status = verify(final_dir)
+    final_path = final_dir / "result.json"
     if not final_path.is_file():
         raise SystemExit("four-way gate did not write result.json")
     report = json.loads(final_path.read_text(encoding="utf-8"))
-    selection = json.loads((SUBNANO / "selection.json").read_text(encoding="utf-8"))
-    # 4. Apply Nanolize's read-only scan to identify remaining code hot spots.
-    nanolize = Path(os.environ.get(
-        "NANORUST_EXE",
-        r"C:\Users\G4mer\.codex\worktrees\nano-rust-native\Nanolize\rust\target\release\nanolize-desktop.exe",
-    ))
+    selection = json.loads(selection_path.read_text(encoding="utf-8"))
+    if status == 0:
+        run([PY, str(SUBNANO / "recursive.py"), "--gate", str(final_path)])
+    nanolize = Path(os.environ.get("NANORUST_EXE", ""))
     nanolize_report = None
     if nanolize.is_file():
         request = json.dumps({"action": "scan", "path": str(SUBNANO), "limit": 100}).encode()
@@ -93,8 +86,9 @@ def main():
             (RESULTS / "nanolize-scan.json").write_text(json.dumps(nanolize_report, indent=2), encoding="utf-8")
 
     summary = {
-        "passed": report["passed"],
-        "rollback": (RESULTS / "rollback.json").is_file(),
+        "passed": not rollback and status == 0 and report["passed"],
+        "rollback": rollback,
+        "verified_gate": str(final_path),
         "selection": selection["counts"],
         "selected_functions": {c["function"]: c["implementation"] for c in selection["functions"]},
         "behavior": {k: all(r["passed"] for r in v)
@@ -106,7 +100,7 @@ def main():
     }
     (RESULTS / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))
-    return status
+    return status or int(rollback)
 
 
 if __name__ == "__main__":

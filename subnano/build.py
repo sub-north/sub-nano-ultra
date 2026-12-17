@@ -97,7 +97,7 @@ def build_hybrid(name="subnano-ultra.exe"):
         f'call "{vc}" >nul',
         f'cl /nologo /O2 /MT /EHsc /std:c++20 /Fe:"{exe}" /Fo:"{obj}\\\\" '
         f'"{obj / "decompiler.cpp"}" "{obj / "subnano-ultra.cpp"}" "{rustlib}" '
-        f'advapi32.lib ws2_32.lib userenv.lib bcrypt.lib ntdll.lib',
+        f'advapi32.lib ws2_32.lib userenv.lib bcrypt.lib ntdll.lib synchronization.lib',
     ]
     cl(lines)
 

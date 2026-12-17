@@ -26,9 +26,8 @@ import time
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 FIXTURE_SOURCE = HERE / "fixture.c"
-DEFAULT_ZWORD = Path(r"C:\Users\G4mer\Desktop\RE\zword\bin\zword.exe")
-DEFAULT_STORE_ROOT = Path.home() / "zword"
-
+# The donor is an explicit comparison oracle, never an application dependency.
+DEFAULT_STORE_ROOT = Path(tempfile.gettempdir()) / "subnano-benchmark"
 # name -> (arg types, vectors, uses output buffer)
 # Vectors are tuples of ctypes-compatible integer arguments; the last field
 # for zFill is the buffer length because its first argument is an int*.
@@ -210,7 +209,12 @@ def job_run(binary, args, cpu_mask):
                 win32job.AssignProcessToJobObject(job, handle)
             finally:
                 handle.Close()
-            stdout, stderr = process.communicate(timeout=180)
+            try:
+                stdout, stderr = process.communicate(timeout=180)
+            except subprocess.TimeoutExpired:
+                win32job.TerminateJobObject(job, 1)
+                process.communicate()
+                raise
             wall = time.perf_counter() - start
         accounting = win32job.QueryInformationJobObject(job, win32job.JobObjectBasicAccountingInformation)
         memory = win32job.QueryInformationJobObject(job, win32job.JobObjectExtendedLimitInformation)
@@ -295,7 +299,7 @@ def summarize(rows):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--zword", default=str(DEFAULT_ZWORD))
+    parser.add_argument("--zword", required=True, type=Path)
     parser.add_argument("--original-label", default=None)
     parser.add_argument("--candidate", default=None)
     parser.add_argument("--implementation", action="append", default=[],
@@ -308,8 +312,12 @@ def main():
     parser.add_argument("--max-memory-regression", type=float, default=1.10)
     args = parser.parse_args()
 
+    if not args.zword.is_file() or args.repeats < 1 or args.warmups < 0:
+        parser.error("supply a valid oracle, nonnegative warmups and at least one repeat")
     out = Path(args.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
+    global DEFAULT_STORE_ROOT
+    DEFAULT_STORE_ROOT = Path(tempfile.mkdtemp(dir=out, prefix="stores-"))
     work = out / "work"
     work.mkdir(exist_ok=True)
     vcvars = find_vcvars()
@@ -324,6 +332,8 @@ def main():
         if "=" not in item:
             parser.error("--implementation must be LABEL=PATH")
         label, path = item.split("=", 1)
+        if not label or label in binaries or label in (".", "..") or any(c in label for c in "/\\:"):
+            parser.error("invalid or duplicate implementation label")
         binaries[label] = Path(path).resolve()
 
     report = {
@@ -368,7 +378,8 @@ def main():
         cand = report["summary"][label]["total"]
         ratios = {
             "wall": cand["median_total_wall_s"] / base["median_total_wall_s"],
-            "cpu": cand["median_total_cpu_s"] / base["median_total_cpu_s"],
+            "cpu": (cand["median_total_cpu_s"] / base["median_total_cpu_s"]
+                    if base["median_total_cpu_s"] else None),
             "memory": cand["max_peak_job_mib"] / base["max_peak_job_mib"],
             "size": report["binaries"][label]["size_bytes"] / report["binaries"][original_label]["size_bytes"],
         }
@@ -377,7 +388,7 @@ def main():
             report["passed"]
             and report["behavior"][label + "__passed"]
             and ratios["wall"] <= args.max_wall_regression
-            and ratios["cpu"] <= args.max_cpu_regression
+            and ratios["cpu"] is not None and ratios["cpu"] <= args.max_cpu_regression
             and ratios["memory"] <= args.max_memory_regression
         )
 
