@@ -26,6 +26,10 @@ jobs:
       - if: runner.os == 'Linux'
         run: python tests/proof.py archive tests/archive.py subnano/bin/sub-nano-ultra
       - if: runner.os == 'Linux'
+        run: python tests/proof.py elf tests/elf.py subnano/bin/sub-nano-ultra
+      - if: runner.os == 'Linux'
+        run: python tests/proof.py ar tests/static_archive.py subnano/bin/sub-nano-ultra
+      - if: runner.os == 'Linux'
         run: python tests/proof.py generated-pe tests/test_native_cli.py
       - if: runner.os == 'Windows'
         run: python tests/proof.py hybrid tests/windows_native.py subnano/bin/sub-nano-ultra.exe

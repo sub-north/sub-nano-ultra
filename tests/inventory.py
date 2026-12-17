@@ -31,7 +31,7 @@ with ZipFile(args.archive) as z:
                "source_command_variants": len(names), "status": dict(Counter(status.values())),
                "full_commands_verified": 0, "execution_path_coverage": None,
                "note": "Static source counts, not runtime coverage or donor performance. "
-                       "Includes cfg variants. Decompile: named AMD64 PE export text only. Inspect: ZIP32 directory subset only."}
+                       "Includes cfg variants. Decompile: named AMD64 PE export text only. Inspect: ZIP32, static ar and ELF metadata subsets only."}
     args.out.write_text(json.dumps({"summary": summary, "commands": status,
                                    "src_rust_inventory": sorted(modules)}, indent=2)+"\n")
     print(json.dumps(summary, indent=2))

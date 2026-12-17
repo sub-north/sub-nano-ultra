@@ -4,6 +4,8 @@
 #include <exception>
 #include "decompiler.hpp"
 #include "zip_listing.hpp"
+#include "ar_listing.hpp"
+#include "elf_listing.hpp"
 #include <charconv>
 #include <cstdio>
 #include <filesystem>
@@ -125,7 +127,7 @@ int main(int argc, char** argv) try {
         std::printf("Usage: %s decompile <PE> <FUNCTION> [--text] [--offset LINES] "
                     "[--max-bytes BYTES] [--max-input-bytes BYTES]\n"
                     "Compatibility only: --no-pdb --budget-ms MS --store PATH (no index)\n",command.c_str());
-        std::printf("       %s inspect <ZIP32> [--offset INDEX] [--limit COUNT]\n",command.c_str());
+        std::printf("       %s inspect <ZIP32|ar|ELF> [--offset INDEX] [--limit COUNT]\n",command.c_str());
         return 0;
     }
     Options opts;
@@ -135,7 +137,17 @@ int main(int argc, char** argv) try {
         return 2;
     }
     std::string text;
-    if (opts.inspect) text = listing::inspect(opts.operands[0],opts.offset,opts.limit);
+    if (opts.inspect) {
+        auto path = opts.operands[0];
+        std::ifstream input(path,std::ios::binary);
+        auto magic = listing::read_at(input,0,4);
+        if (magic == "\177ELF")
+            text = elf_listing::inspect(path,opts.offset,opts.limit);
+        else if (magic == "!<ar" || magic == "!<th")
+            text = ar_listing::inspect(path,opts.offset,opts.limit);
+        else
+            text = listing::inspect(path,opts.offset,opts.limit);
+    }
     else {
         const auto path = opts.operands[0];
         if (!std::filesystem::is_regular_file(path) || std::filesystem::file_size(path) > opts.input_limit) {

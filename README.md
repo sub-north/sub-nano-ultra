@@ -16,8 +16,8 @@ The imported Zword archive at `040294e8375aab4d4be514089206d5dd5930eb51`
 contains 3,004 files, 551 Rust sources under src/ and 154 source-level Command
 variants (including conditional variants). The CLI partly implements two:
 `decompile` for named AMD64 PE exports, emitting C-like text with line offsets
-and whole-line byte budgets; `inspect` for read-only ZIP32 directory pages.
-The latter does not extract files or implement other container formats.
+and whole-line byte budgets; `inspect` for read-only ZIP32, static ar and ELF metadata pages.
+The latter does not extract files or implement full upstream format support.
 Option handling, whole-line paging and ZIP listing adapt the Apache-2.0
 [Sub Nano C++ implementation](https://github.com/sub-north/sub-nano-cpp/tree/bcb9b8867a52c7860dbb3fbd4bf154f837631c0e).
 `--store`, `--no-pdb` and `--budget-ms` are accepted only for benchmark
