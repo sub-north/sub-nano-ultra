@@ -1,6 +1,17 @@
-# SubNano Ultra
+# SubNV-Ultra
+![SubNV: black, deep purple, and metallic silver](docs/subnv-banner.svg)
 
-**SubNano Ultra** is the experimental selective-hybrid extension of the Zword
+**Beyond language. Driven by evidence.**
+
+> There is nothing new under the sun.
+
+Ecclesiastes 1:9 (attributed to Qoheleth, the Teacher).
+
+Part of the SubNV family: [Rust](https://github.com/sub-north/SubNV-Rust) | [CPP](https://github.com/sub-north/SubNV-CPP) | [Ultra](https://github.com/sub-north/SubNV-Ultra). Each repository can be used independently.
+
+The Hybrid, Unrestricted, and Recursive workflows below were checked against the six-function Windows x86-64 PE fixture, not general binaries. Hybrid uses an evidence-derived dispatch table, not a runtime performance predictor.
+
+**SubNV-Ultra** is the experimental selective-hybrid extension of the Zword
 rewrite branch. It treats Rust and C++ as equal candidate implementations of a
 single function decompiler: every function is decompiled by each candidate,
 recompiled, behaviour-checked against the original Zword output, benchmarked,
@@ -11,13 +22,15 @@ verified improvement.
 Licensed under **Apache-2.0** (see [`LICENSE`](LICENSE)); this work is derived
 from and attributes the Zword project.
 
-## Status — DONE
+The Ultra command stays named subnano-ultra.exe for compatibility with its benchmark and rollback scripts.
+
+## Modes and verification scope
 
 - [x] **Selective hybrid mode** ✓
 - [x] **Unrestricted reconstruction mode** ✓
 - [x] **Recursive optimisation mode** ✓
 
-### Selective hybrid mode ✓
+### Hybrid
 
 - Two independent decoder/decompiler implementations for x86-64 PE exports:
   - **Rust** — `subnano/rust-core/` (`iced-x86`), exposed through the C ABI
@@ -62,7 +75,7 @@ Current selection (from `results/gate-ultra/result.json`, 0 original / 2 Rust /
 | `zSwitch` | C++ |
 | `zStore` | C++ |
 
-### Unrestricted reconstruction mode ✓
+### Unrestricted
 
 - A combined Rust + C++ source tree lives in
   `subnano/experiments/unrestricted-nanolize/tree/` (`cpp/` and `rust/`,
@@ -83,7 +96,7 @@ Current selection (from `results/gate-ultra/result.json`, 0 original / 2 Rust /
   5.125 MiB / 39.6 MB), i.e. about 0.154× wall, 0.136× CPU, 0.620× memory,
   0.0083× size.
 
-### Recursive optimisation mode ✓
+### Recursive
 
 - `subnano/recursive.py` feeds the Ultra + Rust + C++ evidence back through the
   selector: the incumbent map comes from `subnano/selection.json`; a challenger
