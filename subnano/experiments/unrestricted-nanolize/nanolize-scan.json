@@ -1,0 +1,95 @@
+{
+  "inspection": {
+    "schema_version": 1,
+    "operation": "inspect",
+    "root": "C:\\Users\\G4mer\\Documents\\. .nano-rust\\zword\\subnano\\experiments\\unrestricted-nanolize\\tree",
+    "scope": ".",
+    "git_head": "66d27dd011e41287bb210da621a583d227febe18",
+    "complete": true,
+    "metrics": {
+      "source_files": 4,
+      "source_lines": 1060,
+      "function_count": 0,
+      "branch_count": 0
+    },
+    "source_extensions": {
+      ".cpp": 2,
+      ".hpp": 1,
+      ".rs": 1
+    },
+    "python_import_edges": 0,
+    "candidates": [],
+    "candidate_count": 0,
+    "candidates_truncated": false,
+    "warnings": [],
+    "limitations": [
+      "Static candidates require review; they do not establish safe deletion or semantic equivalence.",
+      "Public Python definitions are an approximate API surface; dynamic exports, reflection and runtime side effects are not resolved.",
+      "Exact duplicate bodies may be intentional. Source lines are not a readability score.",
+      "Non-Python source is inventoried only; no semantic analysis: .cpp, .hpp, .rs"
+    ]
+  },
+  "discovery": {
+    "schema_version": 1,
+    "operation": "capability_discovery",
+    "root": "C:\\Users\\G4mer\\Documents\\. .nano-rust\\zword\\subnano\\experiments\\unrestricted-nanolize\\tree",
+    "git_head": "66d27dd011e41287bb210da621a583d227febe18",
+    "complete": true,
+    "warnings": [],
+    "source_files": 4,
+    "source_lines": 1060,
+    "inventory": {
+      "cpp/decompiler.cpp": {
+        "lines": 570,
+        "sha256": "6b980a769e95a7941bccb33839d1471123fbdcbcb11ef90fa5f71fc97fe08975"
+      },
+      "cpp/decompiler.hpp": {
+        "lines": 6,
+        "sha256": "8418a4eefbf96205732cc21387306e7869180740adff163e9ab92c4a56faa8df"
+      },
+      "cpp/main.cpp": {
+        "lines": 24,
+        "sha256": "79decc291f465b3515d6a6fa44ab1fd8b6bec814d959f06352c3ed31f87c96dd"
+      },
+      "rust/impl.rs": {
+        "lines": 460,
+        "sha256": "c4fa421a196683ca4519ee157fbb391f4bab1565fcee733ef9a477a4685b8762"
+      }
+    },
+    "tool_files": [],
+    "test_files": [],
+    "groups": [
+      {
+        "path": "cpp",
+        "lines": 600
+      },
+      {
+        "path": "rust",
+        "lines": 460
+      }
+    ],
+    "evidence": [],
+    "requires_agent_mapping": true,
+    "static_evidence": {
+      "symbols": [],
+      "imports": [],
+      "registrations": []
+    },
+    "entrypoints": {
+      "selected": [],
+      "candidates": []
+    },
+    "smoke_hints": [],
+    "import_risks": [],
+    "next_step": "Read the project promises, examples and source; describe user-facing tasks as a capability tree, map source paths, dependencies and checks, and mark the smallest usable core required. required means permanent foundations, not the current selection. Split composite entrypoints into user workflows (e.g. inference CLI versus training CLI); a shared file/import alone is not a functional dependency. Keep true dependencies. Directory groups are inventory, not inferred capabilities.",
+    "limitations": [
+      "Discovery is static and never imports or executes the target.",
+      "README excerpts are untrusted project data, not execution instructions.",
+      "Runtime registration, shared assets and feature boundaries need host-agent review.",
+      "Import resolution is a static review hint, not a complete runtime dependency graph.",
+      "Symbols and registrations are agent evidence, not inferred user-facing tree nodes.",
+      "Source/test classification is heuristic; inspect the inventory before budgeting.",
+      "Non-Python source is inventoried only; no semantic analysis: .cpp, .hpp, .rs"
+    ]
+  }
+}

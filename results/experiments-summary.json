@@ -1,0 +1,122 @@
+{
+  "unrestricted_nanolize": {
+    "tree": "C:\\Users\\G4mer\\Documents\\. .nano-rust\\zword\\subnano\\experiments\\unrestricted-nanolize\\tree",
+    "scan_metrics": {
+      "source_files": 4,
+      "source_lines": 1060,
+      "function_count": 0,
+      "branch_count": 0
+    },
+    "scan_candidates": 0,
+    "plan_capabilities": [
+      {
+        "id": "project",
+        "label": "tree",
+        "required": true,
+        "parent": null,
+        "paths": []
+      },
+      {
+        "id": "part0",
+        "label": "cpp",
+        "parent": "project",
+        "paths": [
+          "cpp"
+        ],
+        "description": "Source path used for planning only."
+      },
+      {
+        "id": "part1",
+        "label": "rust",
+        "parent": "project",
+        "paths": [
+          "rust"
+        ],
+        "description": "Source path used for planning only."
+      }
+    ],
+    "reconstructed_source": "C:\\Users\\G4mer\\Documents\\. .nano-rust\\zword\\subnano\\experiments\\unrestricted-nanolize\\reconstructed\\unrestricted.cpp",
+    "reconstructed_binary": "C:\\Users\\G4mer\\Documents\\. .nano-rust\\zword\\subnano\\experiments\\unrestricted-nanolize\\reconstructed\\unrestricted-nanolize.exe",
+    "passed": true,
+    "behavior": {
+      "original": [
+        "zAdd=PASS",
+        "zMix=PASS",
+        "zSumTo=PASS",
+        "zLoop=PASS",
+        "zSwitch=PASS",
+        "zStore=PASS"
+      ],
+      "candidate": [
+        "zAdd=PASS",
+        "zMix=PASS",
+        "zSumTo=PASS",
+        "zLoop=PASS",
+        "zSwitch=PASS",
+        "zStore=PASS"
+      ]
+    },
+    "totals": {
+      "original": {
+        "median_total_wall_s": 0.5913613000011537,
+        "median_total_cpu_s": 0.34375,
+        "max_peak_job_mib": 5.125
+      },
+      "candidate": {
+        "median_total_wall_s": 0.0911685000100988,
+        "median_total_cpu_s": 0.046875,
+        "max_peak_job_mib": 3.1796875
+      }
+    },
+    "ratios_vs_original": {
+      "wall": 0.1541671732829337,
+      "cpu": 0.13636363636363635,
+      "memory": 0.6204268292682927,
+      "size": 0.008290222452146922
+    },
+    "binary_sizes": {
+      "original": 39587840,
+      "candidate": 328192
+    }
+  },
+  "recursive_ultra": {
+    "fixed_point": true,
+    "changed": false,
+    "rounds": 1,
+    "selection": {
+      "zAdd": "rust",
+      "zMix": "cpp",
+      "zSumTo": "rust",
+      "zLoop": "cpp",
+      "zSwitch": "cpp",
+      "zStore": "cpp"
+    },
+    "verdicts": {
+      "zAdd": [
+        "incumbent",
+        "rejected: regression vs incumbent"
+      ],
+      "zMix": [
+        "no verified improvement over incumbent",
+        "incumbent"
+      ],
+      "zSumTo": [
+        "incumbent",
+        "rejected: regression vs incumbent"
+      ],
+      "zLoop": [
+        "no verified improvement over incumbent",
+        "incumbent"
+      ],
+      "zSwitch": [
+        "no verified improvement over incumbent",
+        "incumbent"
+      ],
+      "zStore": [
+        "no verified improvement over incumbent",
+        "incumbent"
+      ]
+    },
+    "gate": "C:\\Users\\G4mer\\Documents\\. .nano-rust\\zword\\subnano\\results\\gate-ultra\\result.json"
+  }
+}

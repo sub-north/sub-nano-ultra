@@ -1,0 +1,16 @@
+[package]
+name = "subnano-rust-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+anyhow = "1"
+iced-x86 = { version = "1.21", default-features = false, features = ["std", "decoder", "encoder", "op_code_info", "instr_info", "masm"] }
+
+[profile.release]
+opt-level = 3
+strip = "symbols"

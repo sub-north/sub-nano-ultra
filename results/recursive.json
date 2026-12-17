@@ -1,0 +1,265 @@
+{
+  "experiment": "recursive-ultra",
+  "gate": "C:\\Users\\G4mer\\Documents\\. .nano-rust\\zword\\subnano\\results\\gate-ultra\\result.json",
+  "selection": "C:\\Users\\G4mer\\Documents\\. .nano-rust\\zword\\subnano\\selection.json",
+  "thresholds": {
+    "min_improvement": 0.05,
+    "max_regression": 0.1
+  },
+  "functions": [
+    {
+      "function": "zAdd",
+      "incumbent": "rust",
+      "incumbent_metrics": {
+        "wall_s": 0.014919100001861807,
+        "cpu_s": 0.015625,
+        "peak_mib": 2.5859375
+      },
+      "original_metrics": {
+        "wall_s": 0.09723179999855347,
+        "cpu_s": 0.0625,
+        "peak_mib": 5.04296875
+      },
+      "ultra_behaviour_passed": true,
+      "ultra_equivalent_to_incumbent": "rust",
+      "candidates": [
+        {
+          "implementation": "rust",
+          "verdict": "incumbent",
+          "metrics": {
+            "wall_s": 0.014919100001861807,
+            "cpu_s": 0.015625,
+            "peak_mib": 2.5859375
+          }
+        },
+        {
+          "implementation": "cpp",
+          "verdict": "rejected: regression vs incumbent",
+          "metrics": {
+            "wall_s": 0.015381800003524404,
+            "cpu_s": 0.015625,
+            "peak_mib": 3.015625
+          },
+          "regressions_vs_incumbent": {
+            "cpu": 0.0,
+            "memory": 0.16616314199395776
+          }
+        }
+      ],
+      "chosen": "rust"
+    },
+    {
+      "function": "zMix",
+      "incumbent": "cpp",
+      "incumbent_metrics": {
+        "wall_s": 0.015050400004838593,
+        "cpu_s": 0.015625,
+        "peak_mib": 3.015625
+      },
+      "original_metrics": {
+        "wall_s": 0.09775899999658577,
+        "cpu_s": 0.0625,
+        "peak_mib": 5.10546875
+      },
+      "ultra_behaviour_passed": true,
+      "ultra_equivalent_to_incumbent": "cpp",
+      "candidates": [
+        {
+          "implementation": "rust",
+          "verdict": "no verified improvement over incumbent",
+          "metrics": {
+            "wall_s": 0.01635760000499431,
+            "cpu_s": 0.0,
+            "peak_mib": 2.58984375
+          },
+          "improvements_vs_incumbent": {
+            "wall": -0.08685483440542852,
+            "cpu": 1.0,
+            "memory": 0.14119170984455953
+          }
+        },
+        {
+          "implementation": "cpp",
+          "verdict": "incumbent",
+          "metrics": {
+            "wall_s": 0.015050400004838593,
+            "cpu_s": 0.015625,
+            "peak_mib": 3.015625
+          }
+        }
+      ],
+      "chosen": "cpp"
+    },
+    {
+      "function": "zSumTo",
+      "incumbent": "rust",
+      "incumbent_metrics": {
+        "wall_s": 0.0158787000036682,
+        "cpu_s": 0.015625,
+        "peak_mib": 2.578125
+      },
+      "original_metrics": {
+        "wall_s": 0.09957310000027064,
+        "cpu_s": 0.078125,
+        "peak_mib": 5.046875
+      },
+      "ultra_behaviour_passed": true,
+      "ultra_equivalent_to_incumbent": "rust",
+      "candidates": [
+        {
+          "implementation": "rust",
+          "verdict": "incumbent",
+          "metrics": {
+            "wall_s": 0.0158787000036682,
+            "cpu_s": 0.015625,
+            "peak_mib": 2.578125
+          }
+        },
+        {
+          "implementation": "cpp",
+          "verdict": "rejected: regression vs incumbent",
+          "metrics": {
+            "wall_s": 0.015232099998684134,
+            "cpu_s": 0.015625,
+            "peak_mib": 3.015625
+          },
+          "regressions_vs_incumbent": {
+            "cpu": 0.0,
+            "memory": 0.16969696969696968
+          }
+        }
+      ],
+      "chosen": "rust"
+    },
+    {
+      "function": "zLoop",
+      "incumbent": "cpp",
+      "incumbent_metrics": {
+        "wall_s": 0.014126899994153064,
+        "cpu_s": 0.0,
+        "peak_mib": 3.01953125
+      },
+      "original_metrics": {
+        "wall_s": 0.0993665999994846,
+        "cpu_s": 0.0625,
+        "peak_mib": 5.171875
+      },
+      "ultra_behaviour_passed": true,
+      "ultra_equivalent_to_incumbent": "cpp",
+      "candidates": [
+        {
+          "implementation": "rust",
+          "verdict": "no verified improvement over incumbent",
+          "metrics": {
+            "wall_s": 0.014952700003050268,
+            "cpu_s": 0.015625,
+            "peak_mib": 2.59765625
+          },
+          "improvements_vs_incumbent": {
+            "wall": -0.05845585437987033,
+            "cpu": -1.0,
+            "memory": 0.13971539456662352
+          }
+        },
+        {
+          "implementation": "cpp",
+          "verdict": "incumbent",
+          "metrics": {
+            "wall_s": 0.014126899994153064,
+            "cpu_s": 0.0,
+            "peak_mib": 3.01953125
+          }
+        }
+      ],
+      "chosen": "cpp"
+    },
+    {
+      "function": "zSwitch",
+      "incumbent": "cpp",
+      "incumbent_metrics": {
+        "wall_s": 0.015497300002607517,
+        "cpu_s": 0.0,
+        "peak_mib": 3.02734375
+      },
+      "original_metrics": {
+        "wall_s": 0.09922809999989113,
+        "cpu_s": 0.078125,
+        "peak_mib": 5.03515625
+      },
+      "ultra_behaviour_passed": true,
+      "ultra_equivalent_to_incumbent": "cpp",
+      "candidates": [
+        {
+          "implementation": "rust",
+          "verdict": "no verified improvement over incumbent",
+          "metrics": {
+            "wall_s": 0.015553199998976197,
+            "cpu_s": 0.015625,
+            "peak_mib": 2.59765625
+          },
+          "improvements_vs_incumbent": {
+            "wall": -0.0036070797080314243,
+            "cpu": -1.0,
+            "memory": 0.14193548387096777
+          }
+        },
+        {
+          "implementation": "cpp",
+          "verdict": "incumbent",
+          "metrics": {
+            "wall_s": 0.015497300002607517,
+            "cpu_s": 0.0,
+            "peak_mib": 3.02734375
+          }
+        }
+      ],
+      "chosen": "cpp"
+    },
+    {
+      "function": "zStore",
+      "incumbent": "cpp",
+      "incumbent_metrics": {
+        "wall_s": 0.013783200003672391,
+        "cpu_s": 0.015625,
+        "peak_mib": 3.01953125
+      },
+      "original_metrics": {
+        "wall_s": 0.09574129999964498,
+        "cpu_s": 0.0625,
+        "peak_mib": 5.07421875
+      },
+      "ultra_behaviour_passed": true,
+      "ultra_equivalent_to_incumbent": "cpp",
+      "candidates": [
+        {
+          "implementation": "rust",
+          "verdict": "no verified improvement over incumbent",
+          "metrics": {
+            "wall_s": 0.016217000003962312,
+            "cpu_s": 0.0,
+            "peak_mib": 2.58203125
+          },
+          "improvements_vs_incumbent": {
+            "wall": -0.17657728246281423,
+            "cpu": 1.0,
+            "memory": 0.14489003880983187
+          }
+        },
+        {
+          "implementation": "cpp",
+          "verdict": "incumbent",
+          "metrics": {
+            "wall_s": 0.013783200003672391,
+            "cpu_s": 0.015625,
+            "peak_mib": 3.01953125
+          }
+        }
+      ],
+      "chosen": "cpp"
+    }
+  ],
+  "changed": false,
+  "fixed_point": true,
+  "rounds": 1,
+  "note": "Ultra dispatches the current incumbent implementation; a challenger must beat the incumbent by the improvement threshold to change the table."
+}

@@ -1,0 +1,8 @@
+target/
+subnano/bin/
+subnano/results/
+__pycache__/
+*.obj
+*.exe
+*.pdb
+*.bak

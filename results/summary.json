@@ -1,0 +1,72 @@
+{
+  "passed": true,
+  "rollback": false,
+  "selection": {
+    "original": 0,
+    "rust": 2,
+    "cpp": 4
+  },
+  "selected_functions": {
+    "zAdd": "rust",
+    "zMix": "cpp",
+    "zSumTo": "rust",
+    "zLoop": "cpp",
+    "zSwitch": "cpp",
+    "zStore": "cpp"
+  },
+  "behavior": {
+    "Original Zword": true,
+    "SubNano Rust": true,
+    "SubNano C++": true,
+    "SubNano Ultra": true
+  },
+  "totals": {
+    "Original Zword": {
+      "median_total_wall_s": 0.5888998999944306,
+      "median_total_cpu_s": 0.40625,
+      "max_peak_job_mib": 5.171875
+    },
+    "SubNano Rust": {
+      "median_total_wall_s": 0.0938783000165131,
+      "median_total_cpu_s": 0.0625,
+      "max_peak_job_mib": 2.59765625
+    },
+    "SubNano C++": {
+      "median_total_wall_s": 0.0890717000074801,
+      "median_total_cpu_s": 0.0625,
+      "max_peak_job_mib": 3.02734375
+    },
+    "SubNano Ultra": {
+      "median_total_wall_s": 0.0886778999993112,
+      "median_total_cpu_s": 0.0625,
+      "max_peak_job_mib": 3.41796875
+    }
+  },
+  "ratios": {
+    "SubNano Rust": {
+      "wall": 0.15941300043929524,
+      "cpu": 0.15384615384615385,
+      "memory": 0.5022658610271903,
+      "size": 0.011989136057941024
+    },
+    "SubNano C++": {
+      "wall": 0.15125100209445183,
+      "cpu": 0.15384615384615385,
+      "memory": 0.5853474320241692,
+      "size": 0.008251422659079152
+    },
+    "SubNano Ultra": {
+      "wall": 0.150582297602954,
+      "cpu": 0.15384615384615385,
+      "memory": 0.6608761329305136,
+      "size": 0.019568028970512158
+    }
+  },
+  "binary_sizes": {
+    "Original Zword": 39587840,
+    "SubNano Rust": 474624,
+    "SubNano C++": 326656,
+    "SubNano Ultra": 774656
+  },
+  "nanolize_candidates": 3
+}
