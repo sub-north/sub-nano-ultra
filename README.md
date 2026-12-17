@@ -22,7 +22,7 @@ verified improvement.
 Licensed under **Apache-2.0** (see [`LICENSE`](LICENSE)); this work is derived
 from and attributes the Zword project.
 
-The Ultra command stays named subnano-ultra.exe for compatibility with its benchmark and rollback scripts.
+Run python subnano/build.py --only rust-core and then python subnano/build.py --only hybrid --branded to build subnv-ultra.exe. Omit --branded to build the legacy subnano-ultra.exe used by the benchmark and rollback scripts. Only fallback requires a separate original Zword executable: set SUBNV_ORIGINAL_ZWORD to its absolute path.
 
 ## Modes and verification scope
 

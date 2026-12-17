@@ -1,5 +1,7 @@
 #include "decompiler.hpp"
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
 #include <cstring>
 #include <process.h>
 #include <string>
@@ -8,7 +10,7 @@
 extern "C" int subnano_rust_decompile(const char* path, const char* function, char* out, std::size_t cap);
 
 #ifndef SUBNANO_ORIGINAL_ZWORD
-#define SUBNANO_ORIGINAL_ZWORD "C:\\Users\\G4mer\\Desktop\\RE\\zword\\bin\\zword.exe"
+#define SUBNANO_ORIGINAL_ZWORD ""
 #endif
 
 enum Implementation { IMPL_ORIGINAL = 0, IMPL_RUST = 1, IMPL_CPP = 2 };
@@ -18,25 +20,32 @@ struct SelectionEntry { const char* function; int implementation; };
 #include "selection_table.inc"
 
 static int run_original(int argc, char** argv) {
+    const char* original = std::getenv("SUBNV_ORIGINAL_ZWORD");
+    if (!original || !*original) original = SUBNANO_ORIGINAL_ZWORD;
+    if (!*original || !std::filesystem::path(original).is_absolute()) {
+        std::fputs("Set SUBNV_ORIGINAL_ZWORD to an absolute path to the original Zword executable.\n", stderr);
+        return 1;
+    }
     std::vector<char*> args;
-    args.push_back(const_cast<char*>(SUBNANO_ORIGINAL_ZWORD));
+    args.push_back(const_cast<char*>(original));
     for (int i = 1; i < argc; ++i) args.push_back(argv[i]);
     args.push_back(nullptr);
-    intptr_t status = _spawnv(_P_WAIT, SUBNANO_ORIGINAL_ZWORD, args.data());
+    intptr_t status = _spawnv(_P_WAIT, original, args.data());
     if (status < 0) {
-        std::fprintf(stderr, "subnano-ultra: could not launch original Zword at %s\n", SUBNANO_ORIGINAL_ZWORD);
+        std::fprintf(stderr, "subnano-ultra: could not launch original Zword at %s\n", original);
         return 1;
     }
     return int(status);
 }
 
 int main(int argc, char** argv) {
+    const auto command = std::filesystem::path(argv[0]).stem().string();
     if (argc >= 2 && (std::strcmp(argv[1], "--help") == 0 || std::strcmp(argv[1], "-h") == 0)) {
-        std::printf("Usage: subnano-ultra decompile <PE> <FUNCTION> [--text] [options]\n");
+        std::printf("Usage: %s decompile <PE> <FUNCTION> [--text] [options]\n", command.c_str());
         return 0;
     }
     if (argc < 4 || std::strcmp(argv[1], "decompile") != 0) {
-        std::fprintf(stderr, "usage: subnano-ultra decompile <PE> <FUNCTION>\n");
+        std::fprintf(stderr, "usage: %s decompile <PE> <FUNCTION>\n", command.c_str());
         return 1;
     }
     const char* function = argv[3];

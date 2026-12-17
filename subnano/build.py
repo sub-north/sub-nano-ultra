@@ -59,11 +59,11 @@ def build_cpp():
     cl(lines)
 
 
-def build_hybrid():
+def build_hybrid(name="subnano-ultra.exe"):
     BIN.mkdir(parents=True, exist_ok=True)
     vc = vcvars()
     obj = (SUBNANO / "cpp").resolve()
-    exe = (BIN / "subnano-ultra.exe").resolve()
+    exe = (BIN / name).resolve()
     rustlib = (SUBNANO / "rust-core/target/release/subnano_rust_core.lib").resolve()
     if not rustlib.is_file():
         raise RuntimeError(f"missing Rust static library: {rustlib}")
@@ -79,7 +79,9 @@ def build_hybrid():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--only", choices=["rust", "rust-core", "cpp", "hybrid"], default=None)
+    parser.add_argument("--branded", action="store_true", help="Build subnv-ultra.exe for the hybrid target")
     args = parser.parse_args()
+    hybrid_name = "subnv-ultra.exe" if args.branded else "subnano-ultra.exe"
     if args.only in (None, "rust"):
         build_rust_baseline()
     if args.only in (None, "rust-core"):
@@ -87,8 +89,8 @@ def main():
     if args.only in (None, "cpp"):
         build_cpp()
     if args.only in (None, "hybrid"):
-        build_hybrid()
-    for name in ("zword-rewrite.exe", "subnano-cpp.exe", "subnano-ultra.exe"):
+        build_hybrid(hybrid_name)
+    for name in ("zword-rewrite.exe", "subnano-cpp.exe", hybrid_name):
         path = (ROOT / "target/release" / name) if name == "zword-rewrite.exe" else (BIN / name)
         if path.is_file():
             print(name, path.stat().st_size, path)
