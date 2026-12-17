@@ -88,8 +88,12 @@ def build_unrestricted():
     source = SUBNANO / "experiments/unrestricted-nanolize/reconstructed/unrestricted.cpp"
     cpp = SUBNANO / "cpp"
     body = "// Standalone Ultra amalgamation; regenerate with build.py --only unrestricted.\n"
+    for header in ("pe_address_map.hpp", "pe_exports.hpp"):
+        body += (cpp / header).read_text(encoding="utf-8").replace("#pragma once", "")
     for name in ("decompiler.cpp", "subnano-cpp.cpp"):
         body += (cpp / name).read_text(encoding="utf-8").replace('#include "decompiler.hpp"', "")
+    for header in ("pe_address_map.hpp", "pe_exports.hpp"):
+        body = body.replace(f'#include "{header}"', "")
     body = body.replace("subnano-cpp", "subnano-unrestricted")
     if source.read_text(encoding="utf-8") != body:
         source.write_text(body, encoding="utf-8", newline="\n")

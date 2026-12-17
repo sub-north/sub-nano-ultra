@@ -1,9 +1,11 @@
 #include "decompiler.hpp"
+#include "pe_address_map.hpp"
+#include "pe_exports.hpp"
 
-#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <iomanip>
 #include <sstream>
 #include <string>
@@ -11,13 +13,10 @@
 
 namespace {
 
-struct Section { uint32_t va, vsize, rsize, roff; };
-
 struct Pe {
     std::vector<uint8_t> bytes;
     uint64_t image_base = 0;
-    std::vector<Section> sections;
-    bool has_exports = false;
+    pe_address::Map addresses{0};
     uint32_t export_dir_rva = 0, export_size = 0;
 
     uint16_t u16(size_t off) const { return uint16_t(bytes.at(off)) | (uint16_t(bytes.at(off + 1)) << 8); }
@@ -28,98 +27,89 @@ struct Pe {
     uint64_t u64(size_t off) const {
         return uint64_t(u32(off)) | (uint64_t(u32(off + 4)) << 32);
     }
-    bool read(const char* path) {
-        std::ifstream in(path, std::ios::binary);
+    bool read(const char* path, uint64_t limit) {
+        std::ifstream in(path, std::ios::binary | std::ios::ate);
         if (!in) return false;
-        bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        const std::streamoff len = in.tellg();
+        if (len < 0 || uint64_t(len) > limit || uint64_t(len) > bytes.max_size() ||
+            len > std::numeric_limits<std::streamsize>::max()) return false;
+        bytes.resize(size_t(len));
+        if (!in.seekg(0) || !in.read(reinterpret_cast<char*>(bytes.data()),len)) return false;
         if (bytes.size() < 0x40 || bytes[0] != 'M' || bytes[1] != 'Z') return false;
         size_t pe = u32(0x3c);
-        if (pe + 24 > bytes.size() || u32(pe) != 0x4550 || u16(pe + 4) != 0x8664) return false;
+        if (pe + 24 > bytes.size() || bytes[pe] != 'P' || bytes[pe + 1] != 'E') return false;
         size_t nsec = u16(pe + 6), opt_size = u16(pe + 20), opt = pe + 24;
-        if (opt_size < 120 || opt + opt_size + nsec * 40 > bytes.size()) return false;
-        if (u16(opt) != 0x20b) return false;
-        image_base = u64(opt + 24);
-        size_t dd = opt + 112;
-        uint32_t ndd = u32(opt + 108);
-        if (ndd > 0 && dd + 8 <= bytes.size()) {
+        if (opt_size < 112 || opt + opt_size > bytes.size() || u16(pe + 4) != 0x8664 || u32(pe) != 0x4550) return false;
+        uint16_t magic = u16(opt);
+        bool plus = magic == 0x20b;
+        if (!plus) return false;
+        image_base = plus ? u64(opt + 24) : u32(opt + 28);
+        size_t dd = opt + (plus ? 112 : 96);
+        uint32_t ndd = u32(opt + (plus ? 108 : 92));
+        if (ndd > 0 && opt_size >= 120) {
             export_dir_rva = u32(dd); export_size = u32(dd + 4);
-            has_exports = export_dir_rva != 0 && export_size != 0;
         }
         size_t table = opt + opt_size;
-        for (size_t i = 0; i < nsec && table + (i + 1) * 40 <= bytes.size(); ++i) {
+        const auto header_size = u32(opt + 60);
+        if (pe < 64 || nsec > 96 || table + nsec * 40 > header_size ||
+            header_size > bytes.size() || ndd > (opt_size - 112) / 8) return false;
+        addresses = pe_address::Map(bytes.size());
+        addresses.add(0, header_size, 0, header_size);
+        for (size_t i = 0; i < nsec; ++i) {
             size_t at = table + i * 40;
-            sections.push_back({u32(at + 12), u32(at + 8), u32(at + 16), u32(at + 20)});
+            addresses.add(u32(at + 12), u32(at + 8), u32(at + 20), u32(at + 16));
         }
+        addresses.seal();
         return true;
     }
-    bool rva_to_off(uint32_t rva, size_t& off) const {
-        for (const auto& s : sections) {
-            uint32_t span = s.vsize > s.rsize ? s.vsize : s.rsize;
-            if (rva >= s.va && rva - s.va < span) {
-                uint32_t delta = rva - s.va;
-                if (delta >= s.rsize) return false;
-                off = uint64_t(s.roff) + delta;
-                return off < bytes.size();
-            }
-        }
-        return false;
+    uint64_t map(uint32_t rva, uint64_t extent) const {
+        const auto location = addresses.find(rva);
+        if (!rva) throw std::runtime_error("missing PE metadata RVA");
+        if (!location) throw std::runtime_error("unmapped PE metadata RVA");
+        if (extent > location->available)
+            throw std::runtime_error("PE metadata range exceeds file-backed mapping");
+        return location->file;
     }
-    bool list_named_exports(std::ostream& out) const {
-        if (!has_exports) return true;
-        size_t dir, names;
-        if (!rva_to_off(export_dir_rva, dir) || dir + 40 > bytes.size()) return false;
-        size_t count = u32(dir + 24);
-        if (!count) return true;
-        if (!rva_to_off(u32(dir + 32), names) || count > (bytes.size() - names) / 4) return false;
-        for (size_t i = 0; i < count; ++i) {
-            size_t at;
-            if (!rva_to_off(u32(names + 4*i), at)) return false;
-            size_t end = at;
-            while (end < bytes.size() && bytes[end] >= 32 && bytes[end] < 127 && end-at < 4096) ++end;
-            if (end == bytes.size() || end == at || bytes[end] != 0) return false;
-            std::string name(reinterpret_cast<const char*>(bytes.data() + at), end-at);
-            out << name << '\n';
+    uint32_t get32(uint64_t off) const { return u32(size_t(off)); }
+    uint16_t get16(uint64_t off) const { return u16(size_t(off)); }
+    std::optional<uint64_t> target_file(uint32_t rva) const {
+        if (auto location = addresses.find(rva)) return location->file;
+        return {};
+    }
+    pe_exports::Text ascii(uint32_t rva, uint64_t maximum) const {
+        const auto offset = map(rva,1);
+        const auto bound = std::min({addresses.find(rva)->available,maximum,uint64_t(1024)});
+        std::string text;
+        for (uint64_t i=0; i<bound; ++i) {
+            const auto value = bytes[size_t(offset+i)];
+            if (!value && !text.empty()) return {text,offset};
+            if (!value) break;
+            if (value>127) throw std::runtime_error("non-ASCII PE metadata string");
+            text += char(value);
         }
-        return true;
+        throw std::runtime_error("invalid or overlong PE string");
     }
     bool export_rva(const char* name, uint32_t& result) const {
-        if (!has_exports) return false;
-        size_t dir; if (!rva_to_off(export_dir_rva, dir) || dir + 40 > bytes.size()) return false;
-        uint32_t nnames = u32(dir + 24), funcs = u32(dir + 28), names = u32(dir + 32), ords = u32(dir + 36);
-        for (size_t i = 0; i < nnames; ++i) {
-            size_t at, name_at; uint32_t name_rva, func_rva;
-            if (!rva_to_off(names, at) || at + i * 4 + 4 > bytes.size()) return false;
-            name_rva = u32(at + i * 4);
-            if (!rva_to_off(name_rva, name_at)) return false;
-            size_t end = name_at;
-            while (end < bytes.size() && bytes[end]) ++end;
-            std::string candidate(reinterpret_cast<const char*>(bytes.data() + name_at), end - name_at);
-            if (candidate == name) {
-                size_t fn_at, ord_at;
-                uint16_t ordinal;
-                if (!rva_to_off(funcs, fn_at) || !rva_to_off(ords, ord_at)) return false;
-                if (ord_at + i * 2 + 2 > bytes.size() || fn_at + (size_t)u16(ord_at + i * 2) * 4 + 4 > bytes.size()) return false;
-                ordinal = u16(ord_at + i * 2);
-                if (ordinal >= u32(dir + 20)) return false;
-                func_rva = u32(fn_at + (size_t)ordinal * 4);
-                if (!func_rva || (func_rva >= export_dir_rva && func_rva - export_dir_rva < export_size))
-                    return false; // forwarders name another library, not local code
-                result = func_rva;
-                return true;
-            }
+        uint64_t offset=0;
+        for (;;) {
+            pe_exports::Page page;
+            pe_exports::scan(*this,export_dir_rva,export_size,offset,256,page);
+            for (const auto& record : page.records)
+                if (record.name && record.name->text == name) {
+                    if (record.forwarder) return false;
+                    result = record.target_rva;
+                    return true;
+                }
+            if (!page.next_offset) return false;
+            offset = *page.next_offset;
         }
-        return false;
     }
     bool read_code(uint32_t rva, uint64_t& ip, std::vector<uint8_t>& code) const {
-        size_t off; if (!rva_to_off(rva, off)) return false;
-        size_t end = bytes.size();
-        for (const auto& s : sections) {
-            size_t start = s.roff, finish = size_t(s.roff) + s.rsize;
-            if (off >= start && off < finish && finish < end) end = finish;
-        }
-        if (end > bytes.size()) end = bytes.size();
+        const auto location = addresses.find(rva);
+        if (!rva || !location || image_base > UINT64_MAX - rva) return false;
         ip = image_base + rva;
-        code.assign(bytes.begin() + off, bytes.begin() + end);
+        code.assign(bytes.begin() + size_t(location->file),
+                    bytes.begin() + size_t(location->file + location->available));
         return true;
     }
 };
@@ -582,10 +572,10 @@ bool compile_function(const char* name, const std::vector<uint8_t>& code, uint64
 
 } // namespace
 
-int subnano_cpp_decompile(const char* path, const char* function, char* out, std::size_t cap) {
+int subnano_cpp_decompile(const char* path, const char* function, char* out, std::size_t cap) try {
     if (!path || !function || !out || cap == 0) return -1;
     Pe pe;
-    if (!pe.read(path)) return -1;
+    if (!pe.read(path, 64ULL << 20)) return -1;
     uint32_t rva = 0;
     if (!pe.export_rva(function, rva)) return -1;
     uint64_t ip = 0;
@@ -597,13 +587,27 @@ int subnano_cpp_decompile(const char* path, const char* function, char* out, std
     std::memcpy(out, text.data(), text.size());
     out[text.size()] = '\0';
     return int(text.size());
-}
+} catch (const std::exception&) { return -1; }
 
 
 bool subnano_cpp_list_named_exports(const char* path, std::string& result) {
     Pe pe;
     std::ostringstream out;
-    if (!pe.read(path) || !pe.list_named_exports(out)) return false;
+    if (!pe.read(path, 64ULL << 20)) return false;
+    uint64_t offset = 0;
+    for (;;) {
+        pe_exports::Page page;
+        pe_exports::scan(pe, pe.export_dir_rva, pe.export_size, offset, 256, page);
+        for (const auto& record : page.records) {
+            if (!record.name) continue;
+            if (record.name->text.find_first_not_of(
+                " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~")
+                != std::string::npos) return false;
+            out << record.name->text << '\n';
+        }
+        if (!page.next_offset) break;
+        offset = *page.next_offset;
+    }
     result = out.str();
     return true;
 }
