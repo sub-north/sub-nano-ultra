@@ -1,0 +1,1 @@
+Test-only fixture capture and Windows snapshot reader imported from sub-north/sub-nano-cpp e3e1b29129021d8dc5875692e6e2e42e048d75d6 (Apache-2.0). Linux uses the existing explicit Win64 arithmetic fixture. No public command or production snapshot publisher. No exact donor parity claim.

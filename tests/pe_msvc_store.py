@@ -6,19 +6,45 @@ import subprocess as sp
 import sys
 import tempfile
 
-exe, source, *expected = sys.argv[1:]
+exe, capture_exe, source, *expected = sys.argv[1:]
 dll = Path(source).read_bytes()
 digest = hashlib.sha256(dll).hexdigest()
 with tempfile.TemporaryDirectory() as work:
     root = Path(work)
-    obj = root / "objects" / digest[:2] / digest
-    obj.mkdir(parents=True)
-    canonical = obj / "input.bin"
-    alternate = obj / "input-repair.bin"
-    canonical.write_bytes(b"wrong digest")
-    alternate.write_bytes(dll)
+    (root/'fixture.dll').write_bytes(dll)
+    store=root/'capture-store'
+    obj=store/'objects'/digest[:2]/digest
+    canonical=obj/'input.bin'
+    def capture():
+        report = sp.check_output([capture_exe,root],text=True).strip()
+        assert report == digest
+    capture()
+    assert canonical.read_bytes()==dll and not canonical.stat().st_mode&0o200
+    before=canonical.stat()
+    capture()
+    assert canonical.stat().st_ino==before.st_ino and canonical.stat().st_mtime_ns==before.st_mtime_ns
+    canonical.chmod(0o600)
+    canonical.write_bytes(b"wrong canonical")
+    capture()
+    repairs=list(obj.glob('input-*.bin'))
+    assert canonical.read_bytes()==b"wrong canonical"
+    assert len(repairs)==1 and repairs[0].read_bytes()==dll and not repairs[0].stat().st_mode&0o200
+    capture()
+    assert list(obj.glob('input-*.bin'))==repairs
+    with tempfile.TemporaryDirectory() as outer:
+        joint=Path(outer)/'junction'
+        sp.run(['cmd.exe','/c','mklink','/J',str(joint),str(root)],check=True)
+        try:
+            denied=sp.run([capture_exe,joint],capture_output=True,text=True)
+            assert denied.returncode and not denied.stdout
+            assert "snapshot must be a plain disk entry" in denied.stderr
+        finally:
+            joint.rmdir()
+    assert not list(obj.glob('.pending-*'))
+    alternate=repairs[0]
+    print("Windows native capture: owner-only, clean, reuse, repair and junction checks passed")
     def read(offset, limit):
-        return json.loads(sp.check_output([exe,root,digest,str(offset),str(limit)]))
+        return json.loads(sp.check_output([exe,store,digest,str(offset),str(limit)]))
     full = read(0,256)
     assert full["status"] == "complete" and full["diagnostic"] is None
     assert full["offset"] == 0 and full["limit"] == 256 and full["next_offset"] is None
@@ -32,9 +58,10 @@ with tempfile.TemporaryDirectory() as work:
         offset = page["next_offset"]
     assert rows == full["records"]
     canonical.write_bytes(dll)
+    alternate.chmod(0o600)
     alternate.write_bytes(b"wrong alternate")
     assert read(0,256) == full
     canonical.write_bytes(b"wrong canonical")
-    failed = sp.run([exe,root,digest,"0","1"],capture_output=True)
+    failed = sp.run([exe,store,digest,"0","1"],capture_output=True)
     assert failed.returncode != 0 and not failed.stdout
     print(f"MSVC fixture: {len(rows)}/{len(expected)} export records, canonical/repair SHA binding, identical one-row pages")

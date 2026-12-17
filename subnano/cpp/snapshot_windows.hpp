@@ -41,9 +41,9 @@ inline std::string sha256(const std::vector<uint8_t>& bytes) {
     }
     return out;
 }
-inline Handle open_plain(const std::filesystem::path& path,bool directory) {
-    const DWORD access=directory ? (FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY) : GENERIC_READ;
-    Handle handle(CreateFileW(path.c_str(),access,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
+inline Handle open_plain(const std::filesystem::path& path,bool directory,bool writer_guard=false) {
+    const DWORD access=directory ? (READ_CONTROL | FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY) : GENERIC_READ;
+    Handle handle(CreateFileW(path.c_str(),access,FILE_SHARE_READ | (directory && writer_guard ? FILE_SHARE_WRITE : 0),nullptr,OPEN_EXISTING,
         FILE_FLAG_OPEN_REPARSE_POINT | (directory ? FILE_FLAG_BACKUP_SEMANTICS : 0),nullptr));
     if (!handle.valid()) throw std::runtime_error("snapshot open failed");
     FILE_ATTRIBUTE_TAG_INFO attributes{};
@@ -75,7 +75,7 @@ struct GuardedObject {
     std::filesystem::path path;
     std::vector<Handle> ancestors;
 };
-inline GuardedObject open_object(const std::filesystem::path& trusted_root,const Id& id) {
+inline GuardedObject guard_directory(const std::filesystem::path& trusted_root,bool writer_guard=false) {
     const auto drive=trusted_root.root_name().native();
     if (!trusted_root.is_absolute() || drive.size()!=2 || drive[1]!=L':' ||
         GetDriveTypeW(trusted_root.root_path().c_str())!=DRIVE_FIXED)
@@ -88,13 +88,17 @@ inline GuardedObject open_object(const std::filesystem::path& trusted_root,const
             part.find_first_of(L":/\\")!=part.npos || part.find(L'\0')!=part.npos)
             throw std::invalid_argument("snapshot root is not canonical");
         path/=component;
-        guarded.push_back(open_plain(path,true));
-    }
-    for (const auto& component : {std::string("objects"),id.hex().substr(0,2),id.hex()}) {
-        path/=component;
-        guarded.push_back(open_plain(path,true));
+        guarded.push_back(open_plain(path,true,writer_guard));
     }
     return {std::move(path),std::move(guarded)};
+}
+inline GuardedObject open_object(const std::filesystem::path& trusted_root,const Id& id,bool writer_guard=false) {
+    auto object=guard_directory(trusted_root,writer_guard);
+    for (const auto& component : {std::string("objects"),id.hex().substr(0,2),id.hex()}) {
+        object.path/=component;
+        object.ancestors.push_back(open_plain(object.path,true,writer_guard));
+    }
+    return object;
 }
 inline VerifiedBytes read_guarded(const GuardedObject& object,const Id& id,
                                   std::wstring_view leaf,uint64_t limit) {
