@@ -35,24 +35,29 @@ struct Pe {
             len > std::numeric_limits<std::streamsize>::max()) return false;
         bytes.resize(size_t(len));
         if (!in.seekg(0) || !in.read(reinterpret_cast<char*>(bytes.data()),len)) return false;
+        return parse(true);
+    }
+    bool parse(bool require_x64) {
         if (bytes.size() < 0x40 || bytes[0] != 'M' || bytes[1] != 'Z') return false;
         size_t pe = u32(0x3c);
         if (pe + 24 > bytes.size() || bytes[pe] != 'P' || bytes[pe + 1] != 'E') return false;
         size_t nsec = u16(pe + 6), opt_size = u16(pe + 20), opt = pe + 24;
-        if (opt_size < 112 || opt + opt_size > bytes.size() || u16(pe + 4) != 0x8664 || u32(pe) != 0x4550) return false;
+        if (opt_size < 2 || opt + opt_size > bytes.size() || u32(pe) != 0x4550) return false;
         uint16_t magic = u16(opt);
         bool plus = magic == 0x20b;
-        if (!plus) return false;
+        if ((magic != 0x10b && !plus) || (require_x64 && (!plus || u16(pe + 4) != 0x8664))) return false;
+        const size_t dirs = plus ? 112 : 96;
+        if (opt_size < dirs) throw std::runtime_error("truncated PE optional header");
         image_base = plus ? u64(opt + 24) : u32(opt + 28);
-        size_t dd = opt + (plus ? 112 : 96);
+        size_t dd = opt + dirs;
         uint32_t ndd = u32(opt + (plus ? 108 : 92));
-        if (ndd > 0 && opt_size >= 120) {
+        if (ndd > 0 && opt_size >= dirs + 8) {
             export_dir_rva = u32(dd); export_size = u32(dd + 4);
         }
         size_t table = opt + opt_size;
         const auto header_size = u32(opt + 60);
         if (pe < 64 || nsec > 96 || table + nsec * 40 > header_size ||
-            header_size > bytes.size() || ndd > (opt_size - 112) / 8) return false;
+            header_size > bytes.size() || ndd > (opt_size - dirs) / 8) return false;
         addresses = pe_address::Map(bytes.size());
         addresses.add(0, header_size, 0, header_size);
         for (size_t i = 0; i < nsec; ++i) {
@@ -611,3 +616,30 @@ bool subnano_cpp_list_named_exports(const char* path, std::string& result) {
     result = out.str();
     return true;
 }
+
+#ifdef SUBNANO_TEST_VERIFIED_EXPORT
+#include "pe_verified_export.hpp"
+#include "pe_export_json.hpp"
+std::string pe_verified_export(snapshot::VerifiedBytes&& verified, uint64_t offset, size_t limit) {
+    if (!limit || limit > 256) throw std::invalid_argument("PE page limit must be in 1..=256");
+    Pe pe;
+    pe.bytes=std::move(verified).take();
+    pe_exports::Page page;
+    std::string_view status="complete";
+    try {
+        if (!pe.parse(false)) {
+            status="unsupported";
+            page.diagnostic="expected a PE32 or PE32+ image";
+        } else {
+            pe_exports::scan(pe,pe.export_dir_rva,pe.export_size,offset,limit,page);
+            if (!page.diagnostic.empty()) status="partial";
+        }
+    } catch (const std::runtime_error& e) {
+        status=page.records.empty() ? "malformed" : "partial";
+        page.diagnostic=e.what();
+        page.next_offset.reset();
+    }
+    return pe_exports::json(page,offset,limit,status);
+}
+
+#endif

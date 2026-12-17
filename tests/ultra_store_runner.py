@@ -1,0 +1,40 @@
+"""Explicitly opt in to the internal store probe; no installed CLI command."""
+import os, runpy, subprocess as sp, sys, shutil, tempfile, importlib.util
+from pathlib import Path
+root=Path(__file__).resolve().parents[1]
+src=root/"subnano/cpp/decompiler.cpp"
+suite=root/"tests"
+def run(*args):
+    sp.run(args,check=True,timeout=180)
+with tempfile.TemporaryDirectory() as name:
+    out=Path(name)
+    binary=out/("pe-store.exe" if os.name=="nt" else "pe-store")
+    if os.name!="nt":
+        run("c++","-std=c++20","-O2","-DSUBNANO_TEST_VERIFIED_EXPORT",src,suite/"pe_store_gate.cpp","-lcrypto","-o",binary)
+        run(sys.executable,suite/"pe_store_gate.py",binary)
+    else:
+        spec=importlib.util.spec_from_file_location("builder",root/"subnano/build.py")
+        builder=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(builder)
+        spec=importlib.util.spec_from_file_location("gate", root/"benchmarks/windows-x64-pe/gate.py")
+        gate=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gate)
+        vc=builder.vcvars()
+        probe=out/"junction-probe.exe"
+        builder.cl([f'call "{vc}" >nul',
+            f'cl /nologo /std:c++20 /EHsc /DSUBNANO_TEST_VERIFIED_EXPORT "{src}" "{suite / "pe_store_gate.cpp"}" /Fe:"{binary}" bcrypt.lib',
+            f'cl /nologo /std:c++20 /EHsc "{suite / "snapshot_windows.cpp"}" /Fe:"{probe}" bcrypt.lib'],cwd=out)
+        fixture=gate.compile_fixture(vc,out/"fixture")
+        run(sys.executable,suite/"pe_msvc_store.py",binary,fixture,*gate.TARGETS)
+        store=out/"store"
+        digest="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        (store/"objects"/"ba").mkdir(parents=True)
+        target=out/"plain"
+        target.mkdir()
+        (target/"input.bin").write_bytes(b"abc")
+        junction=store/"objects"/"ba"/digest
+        run("cmd","/c","mklink","/J",junction,target)
+        try:
+            run(probe,store,"--resolve","reparse")
+        finally:
+            os.rmdir(junction)

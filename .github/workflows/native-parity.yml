@@ -46,6 +46,7 @@ jobs:
         env:
           ULTRA: subnano/bin/subnano-unrestricted
           ULTRA_STANDALONE: "1"
+      - run: python tests/proof.py trusted-store tests/ultra_store_runner.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
