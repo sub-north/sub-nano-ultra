@@ -1,1 +1,0 @@
-Native decoder/lifter body reused verbatim from sub-north/sub-nano-cpp e5b0c94480c010cc6563a2d5783c7b94b138fc5c (Apache-2.0), with its shift fixture and differential gate. Ultra keeps its own PE/store and mode dispatch. No exact donor claim for this check.
