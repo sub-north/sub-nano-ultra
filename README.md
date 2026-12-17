@@ -27,6 +27,12 @@ or execution-path parity is verified. The source pin is an imported archive,
 not proof that the historical benchmark binary was built from that revision.
 Run `python tests/inventory.py ARCHIVE.zip --out inventory.json` to check the pin.
 
+`pe-export-names PATH` reports named exports in the name-table order on AMD64
+PE32+, without inferring function boundaries or loading the image. It is a
+local-file diagnostic, not a drop-in version of upstream `pe-exports`: the
+latter resolves digests via a verified store and pages structured named,
+ordinal-only and forwarded export records. That command remains unavailable.
+
 The production-style hybrid build uses two native decoders. Unmeasured exports
 try C++ then Rust; measured exports prefer the selected backend. Native errors
 can try the other backend but never run an original executable. If no backend

@@ -128,7 +128,19 @@ int main(int argc, char** argv) try {
                     "[--max-bytes BYTES] [--max-input-bytes BYTES]\n"
                     "Compatibility only: --no-pdb --budget-ms MS --store PATH (no index)\n",command.c_str());
         std::printf("       %s inspect <ZIP32|ar|ELF> [--offset INDEX] [--limit COUNT]\n",command.c_str());
+        std::printf("       %s pe-export-names <AMD64-PE> (names only)\n",command.c_str());
         return 0;
+    }
+    if (argc >= 2 && View(argv[1]) == "pe-export-names") {
+        std::string listing;
+        if (argc != 3 || !std::filesystem::is_regular_file(argv[2]) ||
+            std::filesystem::file_size(argv[2]) > (64ULL << 20) ||
+            !subnano_cpp_list_named_exports(argv[2], listing)) {
+            std::fputs("Ultra: expected a local AMD64 PE32+ file up to 64 MiB with printable export names\n", stderr);
+            return 1;
+        }
+        return std::fwrite(listing.data(), 1, listing.size(), stdout) == listing.size() &&
+            std::fflush(stdout) == 0 ? 0 : 1;
     }
     Options opts;
     opts.inspect = argc >= 2 && View(argv[1]) == "inspect";

@@ -50,6 +50,13 @@ class NativeCLI(unittest.TestCase):
         run("objcopy", "-O", "pe-x86-64", "math.o", "math.obj")
         run("ld", "-mi386pep", "--dll", "--export-all-symbols", "-e", "Plus",
             "math.obj", "-o", str(self.dll))
+        if not os.environ.get("ULTRA_STANDALONE"):
+            cmd = [str(CLI), "pe-export-names"]
+            got = subprocess.check_output(cmd+[str(self.dll)], text=True, timeout=5)
+            self.assertEqual(got.splitlines(), sorted([*expressions, "Incomplete"]))
+            self.assertNotIn("function", got)
+            bad = subprocess.run(cmd+[str(self.work/"absent.dll")], capture_output=True, timeout=5)
+            self.assertEqual((bad.returncode, bad.stdout), (1, b""))
         src = "#include <stdint.h>\n"
         checks = ""
         for name, (_, expression) in expressions.items():

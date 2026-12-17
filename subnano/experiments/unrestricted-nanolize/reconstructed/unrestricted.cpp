@@ -65,6 +65,24 @@ struct Pe {
         }
         return false;
     }
+    bool list_named_exports(std::ostream& out) const {
+        if (!has_exports) return true;
+        size_t dir, names;
+        if (!rva_to_off(export_dir_rva, dir) || dir + 40 > bytes.size()) return false;
+        size_t count = u32(dir + 24);
+        if (!count) return true;
+        if (!rva_to_off(u32(dir + 32), names) || count > (bytes.size() - names) / 4) return false;
+        for (size_t i = 0; i < count; ++i) {
+            size_t at;
+            if (!rva_to_off(u32(names + 4*i), at)) return false;
+            size_t end = at;
+            while (end < bytes.size() && bytes[end] >= 32 && bytes[end] < 127 && end-at < 4096) ++end;
+            if (end == bytes.size() || end == at || bytes[end] != 0) return false;
+            std::string name(reinterpret_cast<const char*>(bytes.data() + at), end-at);
+            out << name << '\n';
+        }
+        return true;
+    }
     bool export_rva(const char* name, uint32_t& result) const {
         if (!has_exports) return false;
         size_t dir; if (!rva_to_off(export_dir_rva, dir) || dir + 40 > bytes.size()) return false;
@@ -580,6 +598,15 @@ int subnano_cpp_decompile(const char* path, const char* function, char* out, std
     std::memcpy(out, text.data(), text.size());
     out[text.size()] = '\0';
     return int(text.size());
+}
+
+
+bool subnano_cpp_list_named_exports(const char* path, std::string& result) {
+    Pe pe;
+    std::ostringstream out;
+    if (!pe.read(path) || !pe.list_named_exports(out)) return false;
+    result = out.str();
+    return true;
 }
 
 #include <cstdio>
